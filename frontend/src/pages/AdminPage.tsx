@@ -1,60 +1,35 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
 
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
-import { useMockData } from '../context/MockDataContext';
-import type { Service } from '../features/client/types';
+import { adminCatalogApi } from '../api/adminCatalog';
+import type { ServiceInput } from '../api/adminCatalog';
+import type { CatalogService } from '../api/booking';
+import { ApiError, apiErrorMessage } from '../api/client';
+import ApiListStatus from '../components/ui/ApiListStatus';
+import { useAuth } from '../context/AuthContext';
+import { serviceSchema, type ServiceFormValues } from '../features/admin/adminSchemas';
+import StaffSection from '../features/admin/StaffSection';
+import { useApiList } from '../hooks/useApiList';
+import { usePendingAction } from '../hooks/usePendingAction';
 
 import './AdminPage.css';
 
-const serviceSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, 'Введите название минимум из 2 символов')
-    .max(150, 'Название слишком длинное'),
-
-  description: z
-    .string()
-    .trim()
-    .min(5, 'Описание должно содержать минимум 5 символов')
-    .max(1000, 'Описание слишком длинное'),
-
-  price: z
-    .string()
-    .trim()
-    .regex(/^\d+([.,]\d{1,2})?$/, 'Введите корректную цену')
-    .refine((value) => {
-      const price = Number(value.replace(',', '.'));
-      return price > 0 && price <= 10000000;
-    }, 'Цена должна быть от 0,01 до 10 000 000 ₽'),
-
-  durationMinutes: z
-    .string()
-    .trim()
-    .regex(/^[1-9]\d*$/, 'Введите целое количество минут')
-    .refine((value) => Number(value) <= 1440, 'Продолжительность не должна превышать 1440 минут'),
-
-  isAvailable: z.boolean(),
-});
-
-type ServiceFormValues = z.infer<typeof serviceSchema>;
-
 type ServiceFormProps = {
-  initialService?: Service;
-  onSave: (service: Omit<Service, 'id'>) => void;
+  initialService?: CatalogService;
+  disabled: boolean;
+  onSave: (service: ServiceInput) => Promise<void>;
   onCancel: () => void;
 };
 
-function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
+function ServiceForm({ initialService, onSave, onCancel, disabled }: ServiceFormProps) {
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<ServiceFormValues>({
     resolver: zodResolver(serviceSchema),
     defaultValues: {
@@ -66,8 +41,10 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
     },
   });
 
+  const busy = disabled || isSubmitting;
+
   function onSubmit(data: ServiceFormValues) {
-    onSave({
+    return onSave({
       name: data.name,
       description: data.description,
       price: Number(data.price.replace(',', '.')),
@@ -88,6 +65,7 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
             id="service-name"
             type="text"
             placeholder="Замена воздушного фильтра"
+            disabled={busy}
             {...register('name')}
           />
 
@@ -105,6 +83,7 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
             id="service-description"
             rows={3}
             placeholder="Описание выполняемой услуги"
+            disabled={busy}
             {...register('description')}
           />
 
@@ -124,6 +103,7 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
               type="text"
               inputMode="decimal"
               placeholder="2500"
+              disabled={busy}
               {...register('price')}
             />
 
@@ -141,8 +121,9 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
               id="service-duration"
               type="number"
               min="1"
-              max="1440"
+              max="540"
               step="1"
+              disabled={busy}
               {...register('durationMinutes')}
             />
 
@@ -155,17 +136,17 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
         </div>
 
         <label className="admin-checkbox">
-          <input type="checkbox" {...register('isAvailable')} />
+          <input type="checkbox" disabled={busy} {...register('isAvailable')} />
 
           <span>Услуга доступна для записи</span>
         </label>
 
         <div className="admin-form-actions">
-          <Button type="submit">
+          <Button type="submit" disabled={busy}>
             {initialService ? 'Сохранить изменения' : 'Добавить услугу'}
           </Button>
 
-          <Button type="button" variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Отмена
           </Button>
         </div>
@@ -176,22 +157,41 @@ function ServiceForm({ initialService, onSave, onCancel }: ServiceFormProps) {
 
 type ServiceFilter = 'Все' | 'Доступные' | 'Недоступные';
 
+function serviceErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 404) return 'Услуга больше недоступна.';
+    if (error.status === 409) return 'Каталог изменился. Проверьте обновлённые данные.';
+    if (error.status === 422)
+      return 'Проверьте название, описание, цену и продолжительность услуги.';
+  }
+  return apiErrorMessage(error);
+}
+
 function AdminPage() {
-  const { services, setServices } = useMockData();
+  const { withAuth } = useAuth();
+  const loadServices = useCallback(
+    (signal: AbortSignal) => withAuth((token) => adminCatalogApi.list(token, signal)),
+    [withAuth],
+  );
+  const serviceList = useApiList(loadServices, serviceErrorMessage);
+  const services = serviceList.items;
+  const action = usePendingAction();
+  const unavailable = serviceList.loading || Boolean(serviceList.error);
+  const busy = unavailable || action.pending;
 
   const [formMode, setFormMode] = useState<'create' | number | null>(null);
 
   const [filter, setFilter] = useState<ServiceFilter>('Все');
 
-  const [notice, setNotice] = useState('');
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
 
-  const availableCount = services.filter((service) => service.isAvailable !== false).length;
+  const availableCount = services.filter((service) => service.isAvailable).length;
 
   const unavailableCount = services.length - availableCount;
 
   const filteredServices = services.filter((service) => {
     if (filter === 'Доступные') {
-      return service.isAvailable !== false;
+      return service.isAvailable;
     }
 
     if (filter === 'Недоступные') {
@@ -204,59 +204,60 @@ function AdminPage() {
   const editingService =
     typeof formMode === 'number' ? services.find((service) => service.id === formMode) : undefined;
 
-  function handleSaveService(data: Omit<Service, 'id'>) {
-    if (formMode === 'create') {
-      setServices((currentServices) => {
-        const nextId = Math.max(0, ...currentServices.map((item) => item.id)) + 1;
-
-        return [
-          ...currentServices,
-          {
-            ...data,
-            id: nextId,
-          },
-        ];
-      });
-
-      setNotice('Услуга успешно добавлена');
-    } else if (typeof formMode === 'number') {
-      const serviceId = formMode;
-
-      setServices((currentServices) =>
-        currentServices.map((service) =>
-          service.id === serviceId
-            ? {
-                ...service,
-                ...data,
-              }
-            : service,
-        ),
-      );
-
-      setNotice('Услуга успешно обновлена');
-    }
-
-    setFormMode(null);
+  function saveService(
+    data: ServiceInput,
+    id: number | undefined,
+    onSuccess: (saved: CatalogService) => void,
+  ) {
+    return action.run(async () => {
+      setFeedback(undefined);
+      try {
+        const saved = await withAuth((token) =>
+          id === undefined
+            ? adminCatalogApi.create(token, data)
+            : adminCatalogApi.update(token, id, data),
+        );
+        serviceList.setItems((items) =>
+          [...items.filter((item) => item.id !== saved.id), saved].sort((a, b) =>
+            a.name.localeCompare(b.name, 'ru'),
+          ),
+        );
+        onSuccess(saved);
+      } catch (error) {
+        setFeedback({ message: serviceErrorMessage(error), error: true });
+        if (error instanceof ApiError && (error.status === 404 || error.status === 409))
+          serviceList.retry();
+      }
+    });
   }
 
-  function handleToggleAvailability(service: Service) {
-    const nextAvailable = service.isAvailable === false;
+  function handleSaveService(data: ServiceInput) {
+    const id = typeof formMode === 'number' ? formMode : undefined;
+    return saveService(data, id, () => {
+      setFormMode(null);
+      setFeedback({
+        message: id === undefined ? 'Услуга успешно добавлена.' : 'Услуга успешно обновлена.',
+      });
+    });
+  }
 
-    setServices((currentServices) =>
-      currentServices.map((item) =>
-        item.id === service.id
-          ? {
-              ...item,
-              isAvailable: nextAvailable,
-            }
-          : item,
-      ),
-    );
-
-    setNotice(
-      nextAvailable
-        ? `Услуга «${service.name}» теперь доступна`
-        : `Услуга «${service.name}» стала недоступна для записи`,
+  function handleToggleAvailability({
+    id,
+    name,
+    description,
+    price,
+    durationMinutes,
+    isAvailable,
+  }: CatalogService) {
+    return saveService(
+      { name, description, price, durationMinutes, isAvailable: !isAvailable },
+      id,
+      (saved) =>
+        setFeedback({
+          message: saved.isAvailable
+            ? `Услуга «${saved.name}» теперь доступна.`
+            : `Услуга «${saved.name}» стала недоступна для записи.`,
+        }),
     );
   }
 
@@ -265,26 +266,26 @@ function AdminPage() {
       <div className="admin-heading">
         <h1>Панель администратора</h1>
 
-        <p>Управление каталогом услуг автосервиса</p>
+        <p>Управление каталогом услуг и сотрудниками автосервиса</p>
       </div>
 
       <div className="admin-summary">
         <Card>
           <h3>Всего услуг</h3>
 
-          <div className="admin-summary-number">{services.length}</div>
+          <div className="admin-summary-number">{unavailable ? '—' : services.length}</div>
         </Card>
 
         <Card>
           <h3>Доступные</h3>
 
-          <div className="admin-summary-number">{availableCount}</div>
+          <div className="admin-summary-number">{unavailable ? '—' : availableCount}</div>
         </Card>
 
         <Card>
           <h3>Недоступные</h3>
 
-          <div className="admin-summary-number">{unavailableCount}</div>
+          <div className="admin-summary-number">{unavailable ? '—' : unavailableCount}</div>
         </Card>
       </div>
 
@@ -293,28 +294,32 @@ function AdminPage() {
           <h2>Каталог услуг</h2>
 
           <Button
+            disabled={busy}
             onClick={() => {
               setFormMode(formMode === 'create' ? null : 'create');
 
-              setNotice('');
+              setFeedback(undefined);
             }}
           >
             {formMode === 'create' ? 'Закрыть форму' : '+ Добавить услугу'}
           </Button>
         </div>
 
-        {formMode !== null && (
+        <ApiListStatus {...serviceList} disabled={action.pending} />
+
+        {(formMode === 'create' || editingService) && (
           <ServiceForm
             key={formMode}
             initialService={editingService}
+            disabled={busy}
             onSave={handleSaveService}
             onCancel={() => setFormMode(null)}
           />
         )}
 
-        {notice && (
-          <p className="form-message" role="status">
-            {notice}
+        {feedback && (
+          <p className="form-message" role={feedback.error ? 'alert' : 'status'}>
+            {feedback.message}
           </p>
         )}
 
@@ -331,13 +336,17 @@ function AdminPage() {
         </div>
 
         <div className="admin-services-list">
-          {filteredServices.length === 0 ? (
+          {unavailable ? null : filteredServices.length === 0 ? (
             <Card>
-              <p>Услуги с выбранным статусом отсутствуют.</p>
+              <p>
+                {services.length === 0
+                  ? 'Услуги пока не добавлены.'
+                  : 'Услуги с выбранным статусом отсутствуют.'}
+              </p>
             </Card>
           ) : (
             filteredServices.map((service) => {
-              const isAvailable = service.isAvailable !== false;
+              const isAvailable = service.isAvailable;
 
               return (
                 <Card key={service.id}>
@@ -367,15 +376,20 @@ function AdminPage() {
                     <div className="admin-service-actions">
                       <Button
                         variant="secondary"
+                        disabled={busy}
                         onClick={() => {
                           setFormMode(service.id);
-                          setNotice('');
+                          setFeedback(undefined);
                         }}
                       >
                         Редактировать
                       </Button>
 
-                      <Button variant="secondary" onClick={() => handleToggleAvailability(service)}>
+                      <Button
+                        variant="secondary"
+                        disabled={busy || formMode === service.id}
+                        onClick={() => handleToggleAvailability(service)}
+                      >
                         {isAvailable ? 'Сделать недоступной' : 'Сделать доступной'}
                       </Button>
                     </div>
@@ -386,6 +400,7 @@ function AdminPage() {
           )}
         </div>
       </section>
+      <StaffSection />
     </div>
   );
 }

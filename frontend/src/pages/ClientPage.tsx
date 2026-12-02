@@ -1,185 +1,171 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { bookingApi } from '../api/booking';
+import type { Booking, BookingInput, BookingSlot, VehicleInput } from '../api/booking';
+import { ApiError } from '../api/client';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import { useAuth } from '../context/AuthContext';
+import ProfileSection from '../features/auth/ProfileSection';
 import AddVehicleForm from '../features/client/AddVehicleForm';
 import AppointmentForm from '../features/client/AppointmentForm';
+import ApiListStatus from '../components/ui/ApiListStatus';
 import RescheduleAppointmentForm from '../features/client/RescheduleAppointmentForm';
-import EditClientForm from '../features/client/EditClientForm';
+import {
+  bookingErrorMessage,
+  bookingStatusLabels,
+  slotKey,
+} from '../features/client/bookingDetails';
+import { useApiList } from '../hooks/useApiList';
+import { usePendingAction } from '../hooks/usePendingAction';
 import ClientOrdersSection from '../features/orders/ClientOrdersSection';
-
-import { useMockData } from '../context/MockDataContext';
-
-import type { Vehicle, Appointment, Client } from '../features/client/types';
 
 import './ClientPage.css';
 
-function ClientPage() {
-  const {
-    client,
-    setClient,
-    vehicles,
-    setVehicles,
-    appointments,
-    setAppointments,
-    services,
-    orders,
-    setOrders,
-  } = useMockData();
+async function confirmAvailability(slot: BookingSlot, serviceId: number) {
+  const { slots } = await bookingApi.getAvailability(slot.date, serviceId);
+  if (!slots.some((candidate) => slotKey(candidate) === slotKey(slot))) {
+    throw new ApiError(409, 'conflict', 'Selected slot is no longer available');
+  }
+}
 
-  const availableServices = services.filter((service) => service.isAvailable !== false);
+function ClientPage() {
+  const { user, withAuth } = useAuth();
+  const loadVehicles = useCallback(
+    (signal: AbortSignal) => withAuth((token) => bookingApi.listVehicles(token, signal)),
+    [withAuth],
+  );
+  const loadAppointments = useCallback(
+    (signal: AbortSignal) => withAuth((token) => bookingApi.listAppointments(token, signal)),
+    [withAuth],
+  );
+
+  const vehicleList = useApiList(loadVehicles, bookingErrorMessage);
+  const serviceList = useApiList(bookingApi.listServices, bookingErrorMessage);
+  const appointmentList = useApiList(loadAppointments, bookingErrorMessage);
+  const vehicles = vehicleList.items;
+  const availableServices = serviceList.items;
+  const appointments = appointmentList.items;
+  const vehicleAction = usePendingAction();
+  const appointmentAction = usePendingAction();
 
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [editingVehicleId, setEditingVehicleId] = useState<number | null>(null);
-
   const [isAppointmentFormOpen, setIsAppointmentFormOpen] = useState(false);
-
   const [reschedulingAppointmentId, setReschedulingAppointmentId] = useState<number | null>(null);
-
   const [notice, setNotice] = useState('');
   const [appointmentNotice, setAppointmentNotice] = useState('');
+  const [appointmentError, setAppointmentError] = useState('');
+  const [now, setNow] = useState(() => Date.now());
 
-  const [isClientEditOpen, setIsClientEditOpen] = useState(false);
-  const [clientNotice, setClientNotice] = useState('');
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
+  const canCreateAppointment =
+    !vehicleList.loading &&
+    !vehicleList.error &&
+    !serviceList.loading &&
+    !serviceList.error &&
+    !appointmentList.loading &&
+    !appointmentList.error &&
+    vehicles.length > 0 &&
+    availableServices.length > 0;
   const editingVehicle = vehicles.find((vehicle) => vehicle.id === editingVehicleId);
-
   const reschedulingAppointment = appointments.find(
-    (appointment) => appointment.id === reschedulingAppointmentId,
+    (appointment) =>
+      appointment.id === reschedulingAppointmentId &&
+      appointment.status !== 'cancelled' &&
+      Date.parse(appointment.startsAt) > now,
   );
-
-  function handleSaveVehicle(vehicle: Omit<Vehicle, 'id'>) {
-    if (editingVehicleId !== null) {
-      setVehicles((currentVehicles) =>
-        currentVehicles.map((item) =>
-          item.id === editingVehicleId ? { ...vehicle, id: item.id } : item,
-        ),
-      );
-
-      setNotice('Данные автомобиля успешно обновлены');
-    } else {
-      setVehicles((currentVehicles) => {
-        const nextId = Math.max(0, ...currentVehicles.map((item) => item.id)) + 1;
-
-        return [...currentVehicles, { ...vehicle, id: nextId }];
-      });
-
-      setNotice('Автомобиль успешно добавлен в список');
-    }
-
-    setIsAddFormOpen(false);
-    setEditingVehicleId(null);
-  }
 
   function handleCancelForm() {
     setIsAddFormOpen(false);
     setEditingVehicleId(null);
   }
 
-  function handleSaveAppointment(appointment: Omit<Appointment, 'id' | 'status'>) {
-    setAppointments((currentAppointments) => {
-      const nextId = Math.max(0, ...currentAppointments.map((item) => item.id)) + 1;
-
-      return [
-        ...currentAppointments,
-        {
-          ...appointment,
-          id: nextId,
-          status: 'Создана',
-        },
-      ];
-    });
-
-    setIsAppointmentFormOpen(false);
-    setAppointmentNotice('Запись успешно создана');
-  }
-
-  function handleCancelAppointment() {
-    setIsAppointmentFormOpen(false);
-  }
-
-  function handleCancelBooking(appointmentId: number) {
-    const appointment = appointments.find((item) => item.id === appointmentId);
-    const linkedOrder = orders.find((order) => order.appointmentId === appointmentId);
-    const isFutureAppointment = appointment
-      ? new Date(`${appointment.date}T${appointment.time}`).getTime() > Date.now()
-      : false;
-
-    if (
-      !appointment ||
-      appointment.status === 'Отменена' ||
-      !isFutureAppointment ||
-      (linkedOrder && linkedOrder.status !== 'Создан')
-    ) {
-      setAppointmentNotice('Отменить запись уже нельзя');
-      return;
-    }
-
-    if (linkedOrder && !window.confirm(`Отменить запись и связанный заказ №${linkedOrder.id}?`)) {
-      return;
-    }
-
-    setAppointments((currentAppointments) =>
-      currentAppointments.map((item) =>
-        item.id === appointmentId ? { ...item, status: 'Отменена' } : item,
-      ),
-    );
-
-    if (linkedOrder) {
-      setOrders((currentOrders) =>
-        currentOrders.map((order) =>
-          order.id === linkedOrder.id && order.status === 'Создан'
-            ? { ...order, status: 'Отменён' }
-            : order,
-        ),
+  function handleSaveVehicle(vehicle: VehicleInput) {
+    return vehicleAction.run(async () => {
+      const id = editingVehicleId;
+      const saved = await withAuth((token) =>
+        id === null
+          ? bookingApi.createVehicle(token, vehicle)
+          : bookingApi.updateVehicle(token, id, vehicle),
       );
-    }
-
-    if (reschedulingAppointmentId === appointmentId) {
-      setReschedulingAppointmentId(null);
-    }
-
-    setAppointmentNotice('Запись отменена');
+      vehicleList.setItems((items) =>
+        id === null
+          ? [...items, saved]
+          : items.map((item) => (item.id === saved.id ? saved : item)),
+      );
+      setNotice(
+        id === null
+          ? 'Автомобиль успешно добавлен в список'
+          : 'Данные автомобиля успешно обновлены',
+      );
+      handleCancelForm();
+    });
   }
 
-  function handleRescheduleAppointment(date: string, time: string) {
-    if (reschedulingAppointmentId === null) {
-      return;
-    }
-
-    const linkedOrder = orders.find((order) => order.appointmentId === reschedulingAppointmentId);
-    if (linkedOrder && linkedOrder.status !== 'Создан') {
-      setReschedulingAppointmentId(null);
-      setAppointmentNotice('Перенос недоступен: обслуживание уже началось или заказ закрыт');
-      return;
-    }
-
-    setAppointments((currentAppointments) =>
-      currentAppointments.map((appointment) =>
-        appointment.id === reschedulingAppointmentId &&
-        appointment.status !== 'Отменена' &&
-        new Date(`${appointment.date}T${appointment.time}`).getTime() > Date.now()
-          ? {
-              ...appointment,
-              date,
-              time,
-            }
-          : appointment,
-      ),
+  function storeAppointment(saved: Booking) {
+    appointmentList.setItems((items) =>
+      [saved, ...items.filter((item) => item.id !== saved.id)]
+        .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))
+        .slice(0, 200),
     );
-
-    setReschedulingAppointmentId(null);
-    setAppointmentNotice('Запись успешно перенесена');
   }
 
-  function handleSaveClient(data: Omit<Client, 'id'>) {
-    setClient((currentClient) => ({
-      ...currentClient,
-      ...data,
-    }));
+  function handleSaveAppointment(data: BookingInput) {
+    return appointmentAction.run(async () => {
+      await confirmAvailability(data, data.serviceId);
+      const saved = await withAuth((token) => bookingApi.createAppointment(token, data));
+      storeAppointment(saved);
+      setIsAppointmentFormOpen(false);
+      setAppointmentNotice('Запись успешно создана');
+    });
+  }
 
-    setIsClientEditOpen(false);
-    setClientNotice('Личные данные успешно обновлены');
+  function handleRescheduleAppointment(slot: BookingSlot) {
+    const appointment = reschedulingAppointment;
+    if (!appointment) return Promise.resolve();
+
+    return appointmentAction.run(async () => {
+      try {
+        await confirmAvailability(slot, appointment.serviceId);
+        const saved = await withAuth((token) =>
+          bookingApi.rescheduleAppointment(token, appointment.id, slot),
+        );
+        storeAppointment(saved);
+        setReschedulingAppointmentId(null);
+        setAppointmentNotice('Запись успешно перенесена');
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'not_reschedulable') {
+          setAppointmentError(bookingErrorMessage(error));
+          appointmentList.retry();
+        }
+        throw error;
+      }
+    });
+  }
+
+  async function handleCancelBooking(appointmentId: number) {
+    if (!window.confirm('Отменить запись? Связанный заказ в статусе «Создан» тоже будет отменён.'))
+      return;
+    await appointmentAction.run(async () => {
+      setAppointmentNotice('');
+      setAppointmentError('');
+      try {
+        const saved = await withAuth((token) => bookingApi.cancelAppointment(token, appointmentId));
+        storeAppointment(saved);
+        if (reschedulingAppointmentId === appointmentId) setReschedulingAppointmentId(null);
+        setAppointmentNotice('Запись отменена');
+      } catch (error) {
+        setAppointmentError(bookingErrorMessage(error));
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+          appointmentList.retry();
+        }
+      }
+    });
   }
 
   return (
@@ -187,7 +173,7 @@ function ClientPage() {
       <div className="client-heading">
         <div>
           <h1>Личный кабинет</h1>
-          <p>Добро пожаловать, {client.name}!</p>
+          <p>Добро пожаловать, {user?.name}!</p>
         </div>
       </div>
 
@@ -195,7 +181,9 @@ function ClientPage() {
         <Card>
           <h3>Мои автомобили</h3>
 
-          <div className="summary-number">{vehicles.length}</div>
+          <div className="summary-number">
+            {vehicleList.loading || vehicleList.error ? '—' : vehicles.length}
+          </div>
 
           <p>Добавлено автомобилей</p>
         </Card>
@@ -203,63 +191,22 @@ function ClientPage() {
         <Card>
           <h3>Мои записи</h3>
 
-          <div className="summary-number">{appointments.length}</div>
+          <div className="summary-number">
+            {appointmentList.loading || appointmentList.error ? '—' : appointments.length}
+          </div>
 
           <p>Всего записей</p>
         </Card>
       </div>
 
-      <section className="client-section">
-        <div className="client-section-title">
-          <h2>Личные данные</h2>
-
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setIsClientEditOpen((value) => !value);
-              setClientNotice('');
-            }}
-          >
-            {isClientEditOpen ? 'Закрыть форму' : 'Редактировать'}
-          </Button>
-        </div>
-
-        {isClientEditOpen ? (
-          <div className="vehicle-add-form">
-            <EditClientForm
-              client={client}
-              onSave={handleSaveClient}
-              onCancel={() => setIsClientEditOpen(false)}
-            />
-          </div>
-        ) : (
-          <Card>
-            <div className="client-info">
-              <p>
-                <strong>Имя:</strong> {client.name}
-              </p>
-              <p>
-                <strong>Email:</strong> {client.email}
-              </p>
-              <p>
-                <strong>Телефон:</strong> {client.phone}
-              </p>
-            </div>
-          </Card>
-        )}
-
-        {clientNotice && (
-          <p className="form-message" role="status">
-            {clientNotice}
-          </p>
-        )}
-      </section>
+      <ProfileSection />
 
       <section className="client-section">
         <div className="client-section-title">
           <h2>Мои автомобили</h2>
 
           <Button
+            disabled={vehicleAction.pending || vehicleList.loading || Boolean(vehicleList.error)}
             onClick={() => {
               setIsAddFormOpen((value) => !value);
               setEditingVehicleId(null);
@@ -274,6 +221,7 @@ function ClientPage() {
           <div className="vehicle-add-form">
             <AddVehicleForm
               key={editingVehicleId ?? 'new'}
+              pending={vehicleAction.pending}
               initialData={editingVehicle}
               onSave={handleSaveVehicle}
               onCancel={handleCancelForm}
@@ -285,6 +233,11 @@ function ClientPage() {
           <p className="form-message" role="status">
             {notice}
           </p>
+        )}
+
+        <ApiListStatus {...vehicleList} />
+        {!vehicleList.loading && !vehicleList.error && vehicles.length === 0 && (
+          <p>У вас пока нет автомобилей.</p>
         )}
 
         <div className="client-grid">
@@ -301,6 +254,9 @@ function ClientPage() {
                 <div className="vehicle-card-actions">
                   <Button
                     variant="secondary"
+                    disabled={
+                      vehicleAction.pending || vehicleList.loading || Boolean(vehicleList.error)
+                    }
                     onClick={() => {
                       setEditingVehicleId(vehicle.id);
                       setIsAddFormOpen(false);
@@ -319,7 +275,10 @@ function ClientPage() {
       <section className="client-section">
         <h2>Каталог услуг</h2>
 
-        {availableServices.length === 0 && <p>Сейчас нет доступных услуг для записи.</p>}
+        <ApiListStatus {...serviceList} />
+        {!serviceList.loading && !serviceList.error && availableServices.length === 0 && (
+          <p>Сейчас нет доступных услуг для записи.</p>
+        )}
 
         <div className="client-grid">
           {availableServices.map((service) => (
@@ -344,12 +303,14 @@ function ClientPage() {
         <div className="client-section-title">
           <h2>Записи на обслуживание</h2>
 
-          {vehicles.length > 0 && availableServices.length > 0 && (
+          {canCreateAppointment && (
             <Button
+              disabled={appointmentAction.pending}
               onClick={() => {
                 setIsAppointmentFormOpen((value) => !value);
                 setReschedulingAppointmentId(null);
                 setAppointmentNotice('');
+                setAppointmentError('');
               }}
             >
               {isAppointmentFormOpen ? 'Закрыть форму' : '+ Записаться'}
@@ -357,20 +318,22 @@ function ClientPage() {
           )}
         </div>
 
-        {vehicles.length === 0 && <p>Чтобы создать запись, сначала добавьте автомобиль.</p>}
-
-        {vehicles.length > 0 && availableServices.length === 0 && (
-          <p>Новые записи временно недоступны: нет доступных услуг.</p>
+        <ApiListStatus {...appointmentList} />
+        {!appointmentList.loading && !appointmentList.error && appointments.length === 0 && (
+          <p>У вас пока нет записей на обслуживание.</p>
+        )}
+        {!vehicleList.loading && !vehicleList.error && vehicles.length === 0 && (
+          <p>Чтобы создать запись, сначала добавьте автомобиль.</p>
         )}
 
-        {isAppointmentFormOpen && vehicles.length > 0 && availableServices.length > 0 && (
+        {isAppointmentFormOpen && canCreateAppointment && (
           <div className="vehicle-add-form">
             <AppointmentForm
               vehicles={vehicles}
               services={availableServices}
-              appointments={appointments}
+              pending={appointmentAction.pending}
               onSave={handleSaveAppointment}
-              onCancel={handleCancelAppointment}
+              onCancel={() => setIsAppointmentFormOpen(false)}
             />
           </div>
         )}
@@ -380,8 +343,11 @@ function ClientPage() {
             <RescheduleAppointmentForm
               key={reschedulingAppointment.id}
               appointment={reschedulingAppointment}
-              appointments={appointments}
-              services={services}
+              pending={
+                appointmentAction.pending ||
+                appointmentList.loading ||
+                Boolean(appointmentList.error)
+              }
               onSave={handleRescheduleAppointment}
               onCancel={() => {
                 setReschedulingAppointmentId(null);
@@ -396,19 +362,17 @@ function ClientPage() {
           </p>
         )}
 
+        {appointmentError && (
+          <p className="form-message" role="alert">
+            {appointmentError}
+          </p>
+        )}
+
         <div className="appointments-list">
           {appointments.map((appointment) => {
             const vehicle = vehicles.find((item) => item.id === appointment.vehicleId);
-
-            const isFutureAppointment =
-              new Date(`${appointment.date}T${appointment.time}`).getTime() > Date.now();
-
-            const linkedOrder = orders.find((order) => order.appointmentId === appointment.id);
-
             const canManageAppointment =
-              appointment.status !== 'Отменена' &&
-              isFutureAppointment &&
-              (!linkedOrder || linkedOrder.status === 'Создан');
+              appointment.status !== 'cancelled' && Date.parse(appointment.startsAt) > now;
 
             return (
               <Card key={appointment.id}>
@@ -416,27 +380,41 @@ function ClientPage() {
                   <div>
                     <h3>{appointment.serviceName}</h3>
 
-                    <p>Автомобиль: {vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Не найден'}</p>
+                    <p>
+                      Автомобиль:{' '}
+                      {vehicle ? `${vehicle.brand} ${vehicle.model}` : appointment.vehicleName} —{' '}
+                      {vehicle?.licensePlate ?? appointment.licensePlate}
+                    </p>
 
                     <p>
                       <strong>Описание проблемы:</strong> {appointment.problemDescription}
                     </p>
 
                     <p>Дата: {appointment.date}</p>
-                    <p>Время: {appointment.time}</p>
+                    <p>
+                      Время: {appointment.time} (Москва), пост №{appointment.bayId}
+                    </p>
                   </div>
 
                   <div className="appointment-actions">
-                    <span className="appointment-status">{appointment.status}</span>
+                    <span className="appointment-status">
+                      {bookingStatusLabels[appointment.status]}
+                    </span>
 
                     {canManageAppointment && (
                       <>
                         <Button
                           variant="secondary"
+                          disabled={
+                            appointmentAction.pending ||
+                            appointmentList.loading ||
+                            Boolean(appointmentList.error)
+                          }
                           onClick={() => {
                             setReschedulingAppointmentId(appointment.id);
                             setIsAppointmentFormOpen(false);
                             setAppointmentNotice('');
+                            setAppointmentError('');
                           }}
                         >
                           Перенести
@@ -444,6 +422,11 @@ function ClientPage() {
 
                         <Button
                           variant="secondary"
+                          disabled={
+                            appointmentAction.pending ||
+                            appointmentList.loading ||
+                            Boolean(appointmentList.error)
+                          }
                           onClick={() => handleCancelBooking(appointment.id)}
                         >
                           Отменить запись

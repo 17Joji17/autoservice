@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+
+import { apiErrorMessage } from '../api/client';
+import { roleInfo, useAuth } from '../context/AuthContext';
 
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
@@ -10,19 +13,35 @@ import Card from '../components/ui/Card';
 import { loginSchema, type LoginFormData } from '../features/auth/loginSchema';
 
 function LoginPage() {
+  const { user, login, restoring, expired } = useAuth();
+  const { state } = useLocation();
   const [message, setMessage] = useState('');
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     mode: 'onSubmit',
+    defaultValues: { email: typeof state?.email === 'string' ? state.email : '' },
   });
 
-  function onSubmit(_data: LoginFormData) {
-    setMessage('Данные прошли проверку. Авторизация на сервере пока не подключена.');
+  if (restoring) return <p role="status">Проверяем сеанс…</p>;
+  if (user) {
+    const { homePath } = roleInfo[user.role];
+    const from = state?.from;
+    const canReturn = from === '/profile' || (user.role === 'admin' && from === '/master');
+    return <Navigate to={canReturn ? from : homePath} replace />;
+  }
+
+  async function onSubmit(data: LoginFormData) {
+    setMessage('');
+    try {
+      await login(data);
+    } catch (error) {
+      setMessage(apiErrorMessage(error));
+    }
   }
 
   return (
@@ -31,6 +50,11 @@ function LoginPage() {
         <h1>Вход в систему</h1>
 
         <p className="login-description">Введите данные вашей учётной записи</p>
+
+        {expired && <p role="status">Сеанс завершён. Войдите снова.</p>}
+        {state?.registered === true && (
+          <p role="status">Аккаунт создан. Войдите, чтобы продолжить.</p>
+        )}
 
         <form
           noValidate
@@ -56,10 +80,12 @@ function LoginPage() {
             {...register('password')}
           />
 
-          <Button type="submit">Войти</Button>
+          <Button type="submit" disabled={isSubmitting}>
+            Войти
+          </Button>
 
           {message && (
-            <p className="form-message" role="status">
+            <p className="form-message" role="alert">
               {message}
             </p>
           )}

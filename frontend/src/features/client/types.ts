@@ -6,25 +6,6 @@ export type Vehicle = {
   licensePlate: string;
 };
 
-export type AppointmentStatus = 'Создана' | 'Подтверждена' | 'Отменена';
-
-export type Appointment = {
-  id: number;
-  vehicleId: number;
-  serviceName: string;
-  problemDescription: string;
-  date: string;
-  time: string;
-  status: AppointmentStatus;
-};
-
-export type Client = {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-};
-
 export type Service = {
   id: number;
   name: string;

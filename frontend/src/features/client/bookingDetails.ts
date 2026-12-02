@@ -1,0 +1,55 @@
+import type { AppointmentStatus, Slot } from '../../api/booking';
+import { ApiError, apiErrorMessage } from '../../api/client';
+
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Moscow',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function moscowDate(date = new Date()) {
+  return dateFormatter.format(date);
+}
+
+export const bookingStatusLabels: Record<AppointmentStatus, string> = {
+  created: 'Создана',
+  confirmed: 'Подтверждена',
+  cancelled: 'Отменена',
+};
+
+export function slotKey({ time, bayId }: Slot) {
+  return `${time}/${bayId}`;
+}
+
+export function shouldRefreshSlots(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    ((error.status === 409 && error.code === 'conflict') || error.code === 'invalid_slot')
+  );
+}
+
+export function bookingErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'conflict':
+        return 'Возник конфликт данных. Обновите список и повторите действие.';
+      case 'invalid_slot':
+        return 'Это время больше недоступно. Выберите другой интервал.';
+      case 'not_reschedulable':
+        return 'Эту запись уже нельзя перенести.';
+      case 'not_cancellable':
+        return 'Эту запись уже нельзя отменить.';
+      case 'service_unavailable':
+        return 'Услуга больше недоступна для записи.';
+      case 'invalid_relation':
+        return 'Выбранный автомобиль или пост больше недоступен.';
+      case 'not_found':
+        return 'Данные больше недоступны. Обновите страницу или повторите загрузку.';
+      case 'validation_error':
+        return 'Проверьте данные формы и попробуйте ещё раз.';
+    }
+    if (error.status === 409) return 'Возник конфликт данных. Повторите действие.';
+  }
+  return apiErrorMessage(error);
+}

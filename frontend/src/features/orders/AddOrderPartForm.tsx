@@ -5,20 +5,21 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 
-import type { OrderPart } from './types';
+import type { OrderLineInput } from '../../api/orders';
 
 import { orderPartSchema, type OrderPartFormData } from './orderPartSchema';
 
 type AddOrderPartFormProps = {
-  onSave: (part: Omit<OrderPart, 'id'>) => void;
+  onSave: (part: OrderLineInput) => void | Promise<void>;
+  disabled?: boolean;
   onCancel: () => void;
 };
 
-function AddOrderPartForm({ onSave, onCancel }: AddOrderPartFormProps) {
+function AddOrderPartForm({ onSave, onCancel, disabled }: AddOrderPartFormProps) {
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<OrderPartFormData>({
     resolver: zodResolver(orderPartSchema),
     mode: 'onSubmit',
@@ -29,8 +30,10 @@ function AddOrderPartForm({ onSave, onCancel }: AddOrderPartFormProps) {
     },
   });
 
+  const busy = disabled || isSubmitting;
+
   function onSubmit(data: OrderPartFormData) {
-    onSave({
+    return onSave({
       name: data.name,
       quantity: Number(data.quantity),
       unitPrice: Number(data.unitPrice),
@@ -47,6 +50,7 @@ function AddOrderPartForm({ onSave, onCancel }: AddOrderPartFormProps) {
             label="Название запчасти"
             placeholder="Масляный фильтр"
             error={errors.name?.message}
+            disabled={busy}
             {...register('name')}
           />
 
@@ -56,6 +60,7 @@ function AddOrderPartForm({ onSave, onCancel }: AddOrderPartFormProps) {
             min="1"
             step="1"
             error={errors.quantity?.message}
+            disabled={busy}
             {...register('quantity')}
           />
 
@@ -66,14 +71,17 @@ function AddOrderPartForm({ onSave, onCancel }: AddOrderPartFormProps) {
             step="0.01"
             placeholder="800"
             error={errors.unitPrice?.message}
+            disabled={busy}
             {...register('unitPrice')}
           />
         </div>
 
         <div className="vehicle-form-actions">
-          <Button type="submit">Добавить запчасть</Button>
+          <Button type="submit" disabled={busy}>
+            Добавить запчасть
+          </Button>
 
-          <Button type="button" variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Отмена
           </Button>
         </div>

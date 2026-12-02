@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -6,34 +5,30 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Card from '../../components/ui/Card';
 
-import type { Vehicle, Service, Appointment } from './types';
+import type { BookingInput, CatalogService } from '../../api/booking';
+import type { Vehicle } from './types';
+import BookingSlotSelect from './BookingSlotSelect';
+import { moscowDate } from './bookingDetails';
+import { useBookingSlots } from './useBookingSlots';
 
 import { appointmentSchema, type AppointmentFormData } from './appointmentSchema';
 
-import { getAvailableTimeSlots } from './appointmentSlots';
-
 type AppointmentFormProps = {
   vehicles: Vehicle[];
-  services: Service[];
-  appointments: Appointment[];
-  onSave: (appointment: Omit<Appointment, 'id' | 'status'>) => void;
+  services: CatalogService[];
+  pending: boolean;
+  onSave: (appointment: BookingInput) => Promise<void>;
   onCancel: () => void;
 };
 
-function AppointmentForm({
-  vehicles,
-  services,
-  appointments,
-  onSave,
-  onCancel,
-}: AppointmentFormProps) {
+function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: AppointmentFormProps) {
   const {
     register,
     handleSubmit,
     control,
-    setValue,
+    resetField,
     setError,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     mode: 'onSubmit',
@@ -41,60 +36,38 @@ function AppointmentForm({
       vehicleId: vehicles.length > 0 ? String(vehicles[0].id) : '',
       serviceId: '',
       date: '',
-      time: '',
+      slot: '',
       problemDescription: '',
     },
   });
 
-  const selectedServiceId = useWatch({
-    control,
-    name: 'serviceId',
-  });
+  const serviceId = useWatch({ control, name: 'serviceId' });
+  const date = useWatch({ control, name: 'date' });
+  const availability = useBookingSlots(date, Number(serviceId));
+  const busy = pending || isSubmitting;
+  const clearSlot = () => resetField('slot');
+  const changeSlotQuery = () => {
+    clearSlot();
+    availability.refresh();
+  };
 
-  const selectedDate = useWatch({
-    control,
-    name: 'date',
-  });
-
-  const selectedService = services.find((service) => service.id === Number(selectedServiceId));
-
-  const availableSlots = getAvailableTimeSlots(
-    selectedDate ?? '',
-    selectedService,
-    appointments,
-    services,
-  );
-
-  useEffect(() => {
-    setValue('time', '');
-  }, [selectedServiceId, selectedDate, setValue]);
-
-  function onSubmit(data: AppointmentFormData) {
-    const selectedVehicle = vehicles.find((vehicle) => vehicle.id === Number(data.vehicleId));
-
-    const service = services.find((item) => item.id === Number(data.serviceId));
-
-    if (!selectedVehicle || !service) {
+  async function onSubmit(data: AppointmentFormData) {
+    const slot = availability.findSlot(data.slot);
+    if (!slot) {
+      setError('slot', { message: 'Выберите доступное время и пост.' });
       return;
     }
-
-    const currentAvailableSlots = getAvailableTimeSlots(data.date, service, appointments, services);
-
-    if (!currentAvailableSlots.includes(data.time)) {
-      setError('time', {
-        type: 'manual',
-        message: 'Выбранное время больше недоступно',
+    try {
+      await onSave({
+        date: data.date,
+        ...slot,
+        vehicleId: Number(data.vehicleId),
+        serviceId: Number(data.serviceId),
+        problemDescription: data.problemDescription,
       });
-      return;
+    } catch (error) {
+      setError('root', { message: availability.submitError(error, clearSlot) });
     }
-
-    onSave({
-      vehicleId: selectedVehicle.id,
-      serviceName: service.name,
-      problemDescription: data.problemDescription,
-      date: data.date,
-      time: data.time,
-    });
   }
 
   return (
@@ -109,6 +82,7 @@ function AppointmentForm({
             <select
               id="appointment-vehicle"
               className="appointment-select"
+              disabled={busy}
               {...register('vehicleId')}
             >
               <option value="">Выберите автомобиль</option>
@@ -131,7 +105,8 @@ function AppointmentForm({
             <select
               id="appointment-service"
               className="appointment-select"
-              {...register('serviceId')}
+              disabled={busy}
+              {...register('serviceId', { onChange: changeSlotQuery })}
             >
               <option value="">Выберите услугу</option>
 
@@ -151,37 +126,17 @@ function AppointmentForm({
             label="Дата обслуживания"
             type="date"
             error={errors.date?.message}
-            {...register('date')}
+            min={moscowDate()}
+            disabled={busy}
+            {...register('date', { onChange: changeSlotQuery })}
           />
 
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-time">Свободное время</label>
-
-            <select
-              id="appointment-time"
-              className="appointment-select"
-              disabled={!selectedService || !selectedDate || availableSlots.length === 0}
-              {...register('time')}
-            >
-              <option value="">Выберите время</option>
-
-              {availableSlots.map((time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ))}
-            </select>
-
-            {errors.time?.message && (
-              <span className="appointment-field-error">{errors.time.message}</span>
-            )}
-
-            {selectedService && selectedDate && availableSlots.length === 0 && (
-              <span className="appointment-field-error">
-                На выбранную дату нет свободных интервалов
-              </span>
-            )}
-          </div>
+          <BookingSlotSelect
+            field={register('slot')}
+            availability={availability}
+            disabled={busy}
+            error={errors.slot?.message}
+          />
 
           <div className="appointment-form-field appointment-form-field--full">
             <label htmlFor="appointment-problem">Описание проблемы</label>
@@ -190,6 +145,7 @@ function AppointmentForm({
               id="appointment-problem"
               rows={4}
               placeholder="Например, появился посторонний шум при движении..."
+              disabled={busy}
               {...register('problemDescription')}
             />
 
@@ -199,10 +155,18 @@ function AppointmentForm({
           </div>
         </div>
 
-        <div className="vehicle-form-actions">
-          <Button type="submit">Создать запись</Button>
+        {errors.root?.message && (
+          <p className="form-message" role="alert">
+            {errors.root.message}
+          </p>
+        )}
 
-          <Button type="button" variant="secondary" onClick={onCancel}>
+        <div className="vehicle-form-actions">
+          <Button type="submit" disabled={busy || availability.slots.length === 0}>
+            Создать запись
+          </Button>
+
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Отмена
           </Button>
         </div>
