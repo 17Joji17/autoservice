@@ -1,0 +1,10 @@
+DROP TABLE order_attachments;
+DROP TABLE order_parts;
+DROP TABLE order_jobs;
+DROP TABLE orders;
+DROP TABLE appointments;
+DROP TABLE service_bays;
+DROP TABLE services;
+DROP TABLE vehicles;
+DROP TABLE users;
+DROP EXTENSION btree_gist;
