@@ -4,14 +4,19 @@ import type { InputHTMLAttributes } from 'react';
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   error?: string;
+  hint?: string;
 };
 
 const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, error, id, className = '', ...props },
+  { label, error, hint, id, 'aria-describedby': describedBy, className = '', ...props },
   ref,
 ) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
+
+  const description = [describedBy, hint && inputId + '-hint', error && inputId + '-error']
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="ui-field">
@@ -24,12 +29,17 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         className={`ui-input ${className}`}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${inputId}-error` : undefined}
+        aria-describedby={description || undefined}
         {...props}
       />
 
+      {hint && (
+        <span id={inputId + '-hint'} className="ui-hint">
+          {hint}
+        </span>
+      )}
       {error && (
-        <span id={`${inputId}-error`} className="ui-error" role="alert">
+        <span id={inputId + '-error'} className="ui-error" role="alert">
           {error}
         </span>
       )}

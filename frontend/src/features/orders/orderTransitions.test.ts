@@ -3,15 +3,15 @@ import { canChangeOrderStatus } from './orderTransitions';
 
 describe('допустимые переходы статуса заказа (FR-20)', () => {
   it('разрешает переходы по процессу', () => {
-    expect(canChangeOrderStatus('Создан', 'В работе')).toBe(true);
-    expect(canChangeOrderStatus('Создан', 'Отменён')).toBe(true);
-    expect(canChangeOrderStatus('В работе', 'Завершён')).toBe(true);
-    expect(canChangeOrderStatus('В работе', 'Отменён')).toBe(true);
+    expect(canChangeOrderStatus('created', 'in_progress')).toBe(true);
+    expect(canChangeOrderStatus('created', 'cancelled')).toBe(true);
+    expect(canChangeOrderStatus('in_progress', 'completed')).toBe(true);
+    expect(canChangeOrderStatus('in_progress', 'cancelled')).toBe(true);
   });
 
   it('не позволяет менять закрытые заказы и перескакивать статусы', () => {
-    expect(canChangeOrderStatus('Создан', 'Завершён')).toBe(false);
-    expect(canChangeOrderStatus('Завершён', 'В работе')).toBe(false);
-    expect(canChangeOrderStatus('Отменён', 'Создан')).toBe(false);
+    expect(canChangeOrderStatus('created', 'completed')).toBe(false);
+    expect(canChangeOrderStatus('completed', 'in_progress')).toBe(false);
+    expect(canChangeOrderStatus('cancelled', 'created')).toBe(false);
   });
 });

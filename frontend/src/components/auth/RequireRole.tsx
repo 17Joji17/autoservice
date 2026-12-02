@@ -1,33 +1,45 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 
-import { demoRoleInfo, useDemoRole } from '../../context/demoRole';
-import type { DemoRole } from '../../context/demoRole';
-
-import './RoleSwitcher.css';
+import type { Role } from '../../api/auth';
+import { roleInfo, useAuth } from '../../context/AuthContext';
+import Card from '../ui/Card';
 
 type RequireRoleProps = {
-  allowedRoles: DemoRole[];
+  allowedRoles?: Role[];
   children: ReactNode;
 };
 
-function RequireRole({ allowedRoles, children }: RequireRoleProps) {
-  const { role } = useDemoRole();
+export default function RequireRole({ allowedRoles, children }: RequireRoleProps) {
+  const { user, restoring, restoreError, retryRestore, logout } = useAuth();
+  const location = useLocation();
 
-  if (allowedRoles.includes(role)) {
-    return <>{children}</>;
+  if (restoring) return <p role="status">Проверяем сеанс…</p>;
+  if (restoreError) {
+    return (
+      <Card>
+        <p role="alert">{restoreError}</p>
+        <button type="button" onClick={retryRestore}>
+          Повторить проверку
+        </button>{' '}
+        <button type="button" onClick={logout}>
+          Войти заново
+        </button>
+      </Card>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const { label, homePath } = roleInfo[user.role];
+    return (
+      <Card>
+        <h1>Доступ к странице ограничен</h1>
+        <p>Вашей роли «{label}» этот кабинет недоступен.</p>
+        <Link to={homePath}>Перейти в свой кабинет</Link>
+      </Card>
+    );
   }
 
-  return (
-    <section className="demo-access-denied" role="alert">
-      <h1>Доступ к странице ограничен</h1>
-      <p>Сейчас выбрана роль «{demoRoleInfo[role].label}». Для неё этот кабинет недоступен.</p>
-      <p>
-        Чтобы проверить другой кабинет, переключите роль в панели демонстрационного режима выше.
-      </p>
-      <Link to={demoRoleInfo[role].homePath}>Перейти в свой кабинет</Link>
-    </section>
-  );
+  return <>{children}</>;
 }
-
-export default RequireRole;

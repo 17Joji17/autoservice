@@ -1,67 +1,44 @@
 import { useState } from 'react';
-
 import type { ChangeEvent } from 'react';
-import type { ServiceOrder } from './types';
+import type { OrderAttachment } from '../../api/attachments';
+import type { ApiOrder } from '../../api/orders';
 import OrderAttachmentList from './OrderAttachmentList';
-import { MAX_ATTACHMENTS_PER_ORDER, validateAttachmentFile } from './attachmentValidation';
+import { MAX_ATTACHMENTS_PER_ORDER, selectAttachments } from './attachmentValidation';
 import './OrderAttachmentsPanel.css';
 
 type OrderAttachmentsPanelProps = {
-  order: ServiceOrder;
-  onAddFiles: (orderId: number, files: File[]) => void;
-  onDeleteFile: (orderId: number, attachmentId: number) => void;
+  order: Pick<ApiOrder, 'id' | 'status' | 'attachments'>;
+  disabled: boolean;
+  onUpload: (files: File[]) => Promise<boolean>;
+  onDelete: (attachment: OrderAttachment) => void;
 };
 
-function OrderAttachmentsPanel({ order, onAddFiles, onDeleteFile }: OrderAttachmentsPanelProps) {
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const attachments = order.attachments ?? [];
-  const isEditable = order.status === 'Создан' || order.status === 'В работе';
+export default function OrderAttachmentsPanel({
+  order,
+  disabled,
+  onUpload,
+  onDelete,
+}: OrderAttachmentsPanelProps) {
+  const [validationError, setValidationError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const { attachments } = order;
+  const isEditable = order.status === 'created' || order.status === 'in_progress';
   const canAttach = isEditable && attachments.length < MAX_ATTACHMENTS_PER_ORDER;
+  const busy = disabled || uploading;
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    setMessage('');
-    setError('');
-
-    if (!canAttach || files.length === 0) return;
-
-    const availableSlots = MAX_ATTACHMENTS_PER_ORDER - attachments.length;
-    const accepted: File[] = [];
-    const errors: string[] = [];
-
-    for (const file of files) {
-      if (accepted.length >= availableSlots) {
-        errors.push(`«${file.name}»: превышен лимит ${MAX_ATTACHMENTS_PER_ORDER} файлов на заказ`);
-        continue;
-      }
-
-      const validationError = validateAttachmentFile(file);
-      if (validationError) {
-        errors.push(`«${file.name}»: ${validationError}`);
-        continue;
-      }
-
-      const duplicated = [...attachments.map((item) => item.file), ...accepted].some(
-        (item) =>
-          item.name === file.name &&
-          item.size === file.size &&
-          item.lastModified === file.lastModified,
-      );
-      if (duplicated) {
-        errors.push(`«${file.name}»: файл уже прикреплён`);
-        continue;
-      }
-
-      accepted.push(file);
+    if (!canAttach || busy || files.length === 0) return;
+    const { accepted, errors } = selectAttachments(files, attachments.length);
+    setValidationError(errors.join('. '));
+    if (accepted.length === 0) return;
+    setUploading(true);
+    try {
+      await onUpload(accepted);
+    } finally {
+      setUploading(false);
     }
-
-    if (accepted.length > 0) {
-      onAddFiles(order.id, accepted);
-      setMessage(`Прикреплено файлов: ${accepted.length}`);
-    }
-    if (errors.length > 0) setError(errors.join('. '));
   }
 
   return (
@@ -72,12 +49,12 @@ function OrderAttachmentsPanel({ order, onAddFiles, onDeleteFile }: OrderAttachm
           Прикреплено: {attachments.length}/{MAX_ATTACHMENTS_PER_ORDER}
         </span>
       </div>
-
       <OrderAttachmentList
+        orderId={order.id}
         attachments={attachments}
-        onDelete={isEditable ? (attachmentId) => onDeleteFile(order.id, attachmentId) : undefined}
+        disabled={busy}
+        onDelete={isEditable ? onDelete : undefined}
       />
-
       {canAttach && (
         <div className="order-attachments-upload">
           <label htmlFor={`order-attachments-input-${order.id}`}>Прикрепить файлы</label>
@@ -86,36 +63,30 @@ function OrderAttachmentsPanel({ order, onAddFiles, onDeleteFile }: OrderAttachm
             type="file"
             multiple
             accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+            disabled={busy}
             onChange={handleFileChange}
           />
           <p className="order-attachments-muted">
-            JPEG, PNG, PDF. До 10 МБ на файл, не больше 10 файлов в заказе.
+            JPEG, PNG, PDF. До 10 МиБ на файл, не больше 10 файлов в заказе.
           </p>
         </div>
       )}
-
       {!isEditable && (
-        <p className="order-attachments-muted">
-          Для завершённых и отменённых заказов добавление вложений закрыто.
-        </p>
+        <p className="order-attachments-muted">Изменение вложений доступно в открытом заказе.</p>
       )}
-
       {isEditable && !canAttach && (
         <p className="order-attachments-muted">Достигнут лимит вложений.</p>
       )}
-
-      {message && (
-        <p role="status" className="order-attachments-success">
-          {message}
+      {uploading && (
+        <p role="status" className="order-attachments-muted">
+          Загрузка файлов…
         </p>
       )}
-      {error && (
+      {validationError && (
         <p role="alert" className="order-attachments-error">
-          {error}
+          {validationError}
         </p>
       )}
     </section>
   );
 }
-
-export default OrderAttachmentsPanel;

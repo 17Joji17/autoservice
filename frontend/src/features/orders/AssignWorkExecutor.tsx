@@ -1,9 +1,9 @@
-import type { OrderWork } from './types';
-import { mockMechanics } from './mockMechanics';
+import type { ApiOrderWork } from '../../api/orders';
 
 type AssignWorkExecutorProps = {
   orderId: number;
-  work: OrderWork;
+  work: Pick<ApiOrderWork, 'id' | 'mechanicId'>;
+  mechanics: { id: number; name: string }[];
   onAssign: (mechanicId: number | null) => void;
   disabled?: boolean;
 };
@@ -11,6 +11,7 @@ type AssignWorkExecutorProps = {
 function AssignWorkExecutor({
   orderId,
   work,
+  mechanics,
   onAssign,
   disabled = false,
 }: AssignWorkExecutorProps) {
@@ -33,9 +34,14 @@ function AssignWorkExecutor({
       >
         <option value="">Не назначен</option>
 
-        {mockMechanics.map((mechanic) => (
+        {work.mechanicId != null &&
+          !mechanics.some((mechanic) => mechanic.id === work.mechanicId) && (
+            <option value={work.mechanicId}>Механик №{work.mechanicId}</option>
+          )}
+
+        {mechanics.map((mechanic) => (
           <option key={mechanic.id} value={mechanic.id}>
-            {mechanic.name} — {mechanic.specialization}
+            {mechanic.name}
           </option>
         ))}
       </select>

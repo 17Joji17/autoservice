@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import Select from '../../components/ui/Select';
+import Textarea from '../../components/ui/Textarea';
+import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -6,34 +8,31 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Card from '../../components/ui/Card';
 
-import type { Vehicle, Service, Appointment } from './types';
+import type { BookingInput, CatalogService } from '../../api/booking';
+import type { Vehicle } from './types';
+import BookingSlotSelect from './BookingSlotSelect';
+import { moscowDate } from './bookingDetails';
+import { useBookingSlots } from './useBookingSlots';
 
 import { appointmentSchema, type AppointmentFormData } from './appointmentSchema';
 
-import { getAvailableTimeSlots } from './appointmentSlots';
-
 type AppointmentFormProps = {
   vehicles: Vehicle[];
-  services: Service[];
-  appointments: Appointment[];
-  onSave: (appointment: Omit<Appointment, 'id' | 'status'>) => void;
+  services: CatalogService[];
+  pending: boolean;
+  onSave: (appointment: BookingInput) => Promise<void>;
   onCancel: () => void;
 };
 
-function AppointmentForm({
-  vehicles,
-  services,
-  appointments,
-  onSave,
-  onCancel,
-}: AppointmentFormProps) {
+function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: AppointmentFormProps) {
   const {
     register,
     handleSubmit,
     control,
-    setValue,
+    resetField,
     setError,
-    formState: { errors },
+    trigger,
+    formState: { errors, isSubmitting },
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
     mode: 'onSubmit',
@@ -41,74 +40,94 @@ function AppointmentForm({
       vehicleId: vehicles.length > 0 ? String(vehicles[0].id) : '',
       serviceId: '',
       date: '',
-      time: '',
+      slot: '',
       problemDescription: '',
     },
   });
 
-  const selectedServiceId = useWatch({
-    control,
-    name: 'serviceId',
-  });
+  const [step, setStep] = useState(0);
+  const steps = ['Автомобиль', 'Услуга', 'Дата и время', 'Подтверждение'];
+  const vehicleId = useWatch({ control, name: 'vehicleId' });
+  const selectedSlot = useWatch({ control, name: 'slot' });
+  const serviceId = useWatch({ control, name: 'serviceId' });
+  const date = useWatch({ control, name: 'date' });
+  const availability = useBookingSlots(date, Number(serviceId));
+  const busy = pending || isSubmitting;
+  const clearSlot = () => resetField('slot');
+  const changeSlotQuery = () => {
+    clearSlot();
+    availability.refresh();
+  };
 
-  const selectedDate = useWatch({
-    control,
-    name: 'date',
-  });
+  async function nextStep() {
+    if (busy) return;
+    const fields =
+      step === 0
+        ? (['vehicleId'] as const)
+        : step === 1
+          ? (['serviceId'] as const)
+          : (['date', 'slot'] as const);
+    if (await trigger([...fields], { shouldFocus: true })) setStep(Math.min(step + 1, 3));
+  }
 
-  const selectedService = services.find((service) => service.id === Number(selectedServiceId));
-
-  const availableSlots = getAvailableTimeSlots(
-    selectedDate ?? '',
-    selectedService,
-    appointments,
-    services,
-  );
-
-  useEffect(() => {
-    setValue('time', '');
-  }, [selectedServiceId, selectedDate, setValue]);
-
-  function onSubmit(data: AppointmentFormData) {
-    const selectedVehicle = vehicles.find((vehicle) => vehicle.id === Number(data.vehicleId));
-
-    const service = services.find((item) => item.id === Number(data.serviceId));
-
-    if (!selectedVehicle || !service) {
+  async function onSubmit(data: AppointmentFormData) {
+    const slot = availability.findSlot(data.slot);
+    if (!slot) {
+      setStep(2);
+      setError('slot', { message: 'Выберите доступное время и пост.' });
       return;
     }
-
-    const currentAvailableSlots = getAvailableTimeSlots(data.date, service, appointments, services);
-
-    if (!currentAvailableSlots.includes(data.time)) {
-      setError('time', {
-        type: 'manual',
-        message: 'Выбранное время больше недоступно',
+    try {
+      await onSave({
+        date: data.date,
+        ...slot,
+        vehicleId: Number(data.vehicleId),
+        serviceId: Number(data.serviceId),
+        problemDescription: data.problemDescription,
       });
-      return;
+    } catch (error) {
+      setError('root', {
+        message: availability.submitError(error, () => {
+          clearSlot();
+          setStep(2);
+        }),
+      });
     }
-
-    onSave({
-      vehicleId: selectedVehicle.id,
-      serviceName: service.name,
-      problemDescription: data.problemDescription,
-      date: data.date,
-      time: data.time,
-    });
   }
 
   return (
     <Card>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="vehicle-form">
+      <form
+        onSubmit={
+          step === 3
+            ? handleSubmit(onSubmit)
+            : (event) => {
+                event.preventDefault();
+                void nextStep();
+              }
+        }
+        noValidate
+        className="vehicle-form"
+      >
         <h3>Новая запись на обслуживание</h3>
 
-        <div className="vehicle-form-grid">
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-vehicle">Автомобиль</label>
-
-            <select
-              id="appointment-vehicle"
+        <ol className="wizard-steps" aria-label="Шаги записи">
+          {steps.map((label, index) => (
+            <li key={label} aria-current={index === step ? 'step' : undefined}>
+              {index + 1}. <span>{label}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="wizard-title" role="status">
+          Шаг {step + 1} из 4 · {steps[step]}
+        </p>
+        <div className="vehicle-form-grid wizard-fields">
+          <div className="appointment-form-field" hidden={step !== 0}>
+            <Select
+              label="Автомобиль"
+              error={errors.vehicleId?.message}
               className="appointment-select"
+              disabled={busy}
               {...register('vehicleId')}
             >
               <option value="">Выберите автомобиль</option>
@@ -118,20 +137,16 @@ function AppointmentForm({
                   {vehicle.brand} {vehicle.model} — {vehicle.licensePlate}
                 </option>
               ))}
-            </select>
-
-            {errors.vehicleId?.message && (
-              <span className="appointment-field-error">{errors.vehicleId.message}</span>
-            )}
+            </Select>
           </div>
 
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-service">Услуга</label>
-
-            <select
-              id="appointment-service"
+          <div className="appointment-form-field" hidden={step !== 1}>
+            <Select
+              label="Услуга"
+              error={errors.serviceId?.message}
               className="appointment-select"
-              {...register('serviceId')}
+              disabled={busy}
+              {...register('serviceId', { onChange: changeSlotQuery })}
             >
               <option value="">Выберите услугу</option>
 
@@ -140,69 +155,69 @@ function AppointmentForm({
                   {service.name} — {service.durationMinutes} мин.
                 </option>
               ))}
-            </select>
-
-            {errors.serviceId?.message && (
-              <span className="appointment-field-error">{errors.serviceId.message}</span>
-            )}
+            </Select>
           </div>
 
-          <Input
-            label="Дата обслуживания"
-            type="date"
-            error={errors.date?.message}
-            {...register('date')}
-          />
-
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-time">Свободное время</label>
-
-            <select
-              id="appointment-time"
-              className="appointment-select"
-              disabled={!selectedService || !selectedDate || availableSlots.length === 0}
-              {...register('time')}
-            >
-              <option value="">Выберите время</option>
-
-              {availableSlots.map((time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ))}
-            </select>
-
-            {errors.time?.message && (
-              <span className="appointment-field-error">{errors.time.message}</span>
-            )}
-
-            {selectedService && selectedDate && availableSlots.length === 0 && (
-              <span className="appointment-field-error">
-                На выбранную дату нет свободных интервалов
-              </span>
-            )}
-          </div>
-
-          <div className="appointment-form-field appointment-form-field--full">
-            <label htmlFor="appointment-problem">Описание проблемы</label>
-
-            <textarea
-              id="appointment-problem"
-              rows={4}
-              placeholder="Например, появился посторонний шум при движении..."
-              {...register('problemDescription')}
+          <div className="wizard-slot" hidden={step !== 2}>
+            <Input
+              label="Дата обслуживания"
+              type="date"
+              error={errors.date?.message}
+              min={moscowDate()}
+              disabled={busy}
+              {...register('date', { onChange: changeSlotQuery })}
             />
 
-            {errors.problemDescription?.message && (
-              <span className="appointment-field-error">{errors.problemDescription.message}</span>
-            )}
+            <BookingSlotSelect
+              field={register('slot')}
+              availability={availability}
+              disabled={busy}
+              error={errors.slot?.message}
+            />
+          </div>
+          <div className="booking-review" hidden={step !== 3}>
+            <strong>
+              {vehicles.find((vehicle) => vehicle.id === Number(vehicleId))?.licensePlate}
+            </strong>
+            <span>{services.find((service) => service.id === Number(serviceId))?.name}</span>
+            <span>
+              {date} · {availability.findSlot(selectedSlot)?.time} (Москва) · пост №
+              {availability.findSlot(selectedSlot)?.bayId}
+            </span>
+          </div>
+          <div className="appointment-form-field appointment-form-field--full" hidden={step !== 3}>
+            <Textarea
+              label="Описание проблемы"
+              error={errors.problemDescription?.message}
+              rows={4}
+              placeholder="Например, появился посторонний шум при движении..."
+              disabled={busy}
+              {...register('problemDescription')}
+            />
           </div>
         </div>
 
-        <div className="vehicle-form-actions">
-          <Button type="submit">Создать запись</Button>
+        {errors.root?.message && (
+          <p className="form-message" role="alert">
+            {errors.root.message}
+          </p>
+        )}
 
-          <Button type="button" variant="secondary" onClick={onCancel}>
+        <div className="vehicle-form-actions">
+          {step > 0 && (
+            <Button variant="outline" disabled={busy} onClick={() => setStep(step - 1)}>
+              Назад
+            </Button>
+          )}
+          <Button
+            type="submit"
+            loading={busy}
+            disabled={step === 3 && availability.slots.length === 0}
+          >
+            {step === 3 ? 'Подтвердить запись' : 'Продолжить'}
+          </Button>
+
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Отмена
           </Button>
         </div>

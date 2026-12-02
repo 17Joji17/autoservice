@@ -1,48 +1,101 @@
-import { useState } from 'react';
-
-import Card from '../components/ui/Card';
+import { Badge } from '../components/ui/Workspace';
+import { useCallback, useState } from 'react';
+import { ApiError, apiErrorMessage } from '../api/client';
+import { ordersApi } from '../api/orders';
+import type { ApiOrder, ApiOrderWork, OrderStatus } from '../api/orders';
+import ApiListStatus from '../components/ui/ApiListStatus';
 import Button from '../components/ui/Button';
-
-import { useMockData } from '../context/MockDataContext';
-import { mockMechanics } from '../features/orders/mockMechanics';
+import Card from '../components/ui/Card';
+import { useAuth } from '../context/AuthContext';
 import OrderAttachmentList from '../features/orders/OrderAttachmentList';
-import type { ServiceOrderStatus } from '../features/orders/types';
+import OrderPricingSummary from '../features/orders/OrderPricingSummary';
+import { assignedWorkOrders, nextWorkStatus } from '../features/orders/mechanicOrders';
+import { orderStatusLabels, workStatusLabels } from '../features/orders/receptionOrders';
+import { useApiList } from '../hooks/useApiList';
+import { usePendingAction } from '../hooks/usePendingAction';
 
 import './MechanicPage.css';
 
-type OrderStatusFilter = 'Все' | ServiceOrderStatus;
+type OrderStatusFilter = '' | OrderStatus;
+const statusFilters: OrderStatusFilter[] = ['', 'created', 'in_progress', 'completed', 'cancelled'];
+const moscowTime = { timeZone: 'Europe/Moscow' };
 
-const statusFilters: OrderStatusFilter[] = ['Все', 'Создан', 'В работе', 'Завершён', 'Отменён'];
+function mechanicErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 403 || error.status === 404) return 'Заказ больше недоступен.';
+    if (error.status === 409)
+      return 'Не удалось изменить статус работы. Проверьте текущее состояние заказа и назначения.';
+    if (error.status === 422) return 'Сервер отклонил запрошенный статус работы.';
+  }
+  return apiErrorMessage(error);
+}
 
 function MechanicPage() {
-  const { client, vehicles, appointments, orders } = useMockData();
-
-  const [selectedMechanicId, setSelectedMechanicId] = useState<number>(mockMechanics[0]?.id ?? 0);
-  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('Все');
-
-  const selectedMechanic = mockMechanics.find((mechanic) => mechanic.id === selectedMechanicId);
-
-  const assignedOrders = orders
-    .map((order) => ({
-      order,
-      assignedWorks: order.works.filter((work) => work.mechanicId === selectedMechanicId),
-    }))
-    .filter(({ assignedWorks }) => assignedWorks.length > 0);
-
-  const filteredOrders = assignedOrders.filter(
-    ({ order }) => statusFilter === 'Все' || order.status === statusFilter,
+  const { user, withAuth } = useAuth();
+  const loadOrders = useCallback(
+    (signal: AbortSignal) => withAuth((token) => ordersApi.list(token, signal)),
+    [withAuth],
   );
+  const orderList = useApiList(loadOrders, mechanicErrorMessage);
+  const action = usePendingAction();
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('');
+  const [feedback, setFeedback] = useState<{ id: number; message: string; error?: boolean }>();
 
+  const unavailable = orderList.loading || Boolean(orderList.error);
+  const assignedOrders = assignedWorkOrders(orderList.items, user?.id);
+  const filteredOrders = assignedOrders.filter(
+    ({ order }) => !statusFilter || order.status === statusFilter,
+  );
   const totalAssignedWorks = assignedOrders.reduce(
     (sum, { assignedWorks }) => sum + assignedWorks.length,
     0,
   );
   const activeOrdersCount = assignedOrders.filter(
-    ({ order }) => order.status === 'В работе',
+    ({ order }) => order.status === 'in_progress',
   ).length;
   const completedOrdersCount = assignedOrders.filter(
-    ({ order }) => order.status === 'Завершён',
+    ({ order }) => order.status === 'completed',
   ).length;
+
+  function storeOrder(order: ApiOrder) {
+    orderList.setItems((orders) => orders.map((item) => (item.id === order.id ? order : item)));
+  }
+
+  function runOrderRequest(
+    id: number,
+    request: (token: string) => Promise<ApiOrder>,
+    message: string,
+  ) {
+    return action.run(async () => {
+      setFeedback(undefined);
+      try {
+        storeOrder(await withAuth(request));
+        setFeedback({ id, message });
+      } catch (error) {
+        setFeedback({ id, message: mechanicErrorMessage(error), error: true });
+        if (!(error instanceof ApiError)) return;
+        if (error.status === 409) {
+          try {
+            storeOrder(await withAuth((token) => ordersApi.get(token, id)));
+            return;
+          } catch {
+            // The assignment may have changed since the list was loaded.
+          }
+        }
+        if ([403, 404, 409].includes(error.status)) orderList.retry();
+      }
+    });
+  }
+
+  function changeWorkStatus(order: ApiOrder, work: ApiOrderWork) {
+    const next = nextWorkStatus(order.status, work, user?.id);
+    if (!next) return;
+    return runOrderRequest(
+      order.id,
+      (token) => ordersApi.updateWorkStatus(token, order.id, work.id, next),
+      next === 'in_progress' ? 'Работа начата.' : 'Работа завершена.',
+    );
+  }
 
   return (
     <div className="mechanic-page">
@@ -54,62 +107,44 @@ function MechanicPage() {
       <Card>
         <div className="mechanic-selector">
           <div>
-            <h2>Выбор сотрудника</h2>
-            <p>Временный выбор механика для проверки работы интерфейса</p>
+            <h2>{user?.name}</h2>
+            <p>Механик</p>
           </div>
-
-          <div className="mechanic-selector-field">
-            <label htmlFor="mechanic-select">Механик</label>
-            <select
-              id="mechanic-select"
-              className="appointment-select"
-              value={selectedMechanicId}
-              onChange={(event) => {
-                setSelectedMechanicId(Number(event.target.value));
-                setStatusFilter('Все');
-              }}
-            >
-              {mockMechanics.map((mechanic) => (
-                <option key={mechanic.id} value={mechanic.id}>
-                  {mechanic.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {selectedMechanic && (
-            <div className="mechanic-specialization">
-              <strong>Специализация:</strong> {selectedMechanic.specialization}
-            </div>
-          )}
         </div>
       </Card>
 
       <div className="mechanic-summary">
         <Card>
           <h3>Мои заказы</h3>
-          <div className="mechanic-summary-number">{assignedOrders.length}</div>
+          <div className="mechanic-summary-number">{unavailable ? '—' : assignedOrders.length}</div>
           <p>Заказы с назначенными работами</p>
         </Card>
         <Card>
           <h3>Назначенные работы</h3>
-          <div className="mechanic-summary-number">{totalAssignedWorks}</div>
+          <div className="mechanic-summary-number">{unavailable ? '—' : totalAssignedWorks}</div>
           <p>Всего работ</p>
         </Card>
         <Card>
           <h3>В работе</h3>
-          <div className="mechanic-summary-number">{activeOrdersCount}</div>
+          <div className="mechanic-summary-number">{unavailable ? '—' : activeOrdersCount}</div>
           <p>Активные заказы</p>
         </Card>
         <Card>
           <h3>Завершённые</h3>
-          <div className="mechanic-summary-number">{completedOrdersCount}</div>
+          <div className="mechanic-summary-number">{unavailable ? '—' : completedOrdersCount}</div>
           <p>Завершённые заказы</p>
         </Card>
       </div>
 
       <section className="mechanic-section">
         <h2>Мои заказы и работы</h2>
+        <ApiListStatus {...orderList} disabled={action.pending} />
+        {feedback &&
+          (unavailable || !filteredOrders.some(({ order }) => order.id === feedback.id)) && (
+            <p className="form-message" role={feedback.error ? 'alert' : 'status'}>
+              {feedback.message}
+            </p>
+          )}
         <div className="mechanic-filters">
           {statusFilters.map((filter) => (
             <Button
@@ -117,27 +152,30 @@ function MechanicPage() {
               variant={statusFilter === filter ? 'primary' : 'secondary'}
               onClick={() => setStatusFilter(filter)}
             >
-              {filter}
+              {filter ? orderStatusLabels[filter] : 'Все'}
             </Button>
           ))}
+          {!unavailable && (
+            <Button variant="secondary" disabled={action.pending} onClick={orderList.retry}>
+              Обновить список
+            </Button>
+          )}
         </div>
 
         <div className="mechanic-orders">
-          {filteredOrders.length === 0 ? (
+          {unavailable ? null : filteredOrders.length === 0 ? (
             <Card>
               <div className="mechanic-empty">
                 <h3>Заказы не найдены</h3>
                 <p>
                   {assignedOrders.length === 0
-                    ? 'Для выбранного механика пока нет назначенных работ.'
+                    ? 'У вас пока нет назначенных работ.'
                     : 'Заказы с выбранным статусом отсутствуют.'}
                 </p>
               </div>
             </Card>
           ) : (
             filteredOrders.map(({ order, assignedWorks }) => {
-              const appointment = appointments.find((item) => item.id === order.appointmentId);
-              const vehicle = vehicles.find((item) => item.id === appointment?.vehicleId);
               const assignedWorksTotal = assignedWorks.reduce(
                 (sum, work) => sum + work.quantity * work.unitPrice,
                 0,
@@ -151,60 +189,102 @@ function MechanicPage() {
                         <h3>Заказ №{order.id}</h3>
                         <p>Запись №{order.appointmentId}</p>
                       </div>
-                      <span className="mechanic-order-status" data-status={order.status}>
-                        {order.status}
-                      </span>
+                      <Badge status={order.status}>{orderStatusLabels[order.status]}</Badge>
                     </div>
 
+                    <div className="mechanic-filters">
+                      <Button
+                        variant="secondary"
+                        disabled={action.pending}
+                        onClick={() =>
+                          runOrderRequest(
+                            order.id,
+                            (token) => ordersApi.get(token, order.id),
+                            'Заказ обновлён.',
+                          )
+                        }
+                      >
+                        Обновить заказ
+                      </Button>
+                    </div>
+                    {feedback?.id === order.id && (
+                      <p className="form-message" role={feedback.error ? 'alert' : 'status'}>
+                        {feedback.message}
+                      </p>
+                    )}
                     <div className="mechanic-order-info">
                       <p>
-                        <strong>Клиент:</strong> {client.name}
+                        <strong>Клиент:</strong> {order.clientName}
                       </p>
                       <p>
-                        <strong>Телефон:</strong> {client.phone}
+                        <strong>Телефон:</strong> {order.clientPhone}
                       </p>
                       <p>
-                        <strong>Автомобиль:</strong>{' '}
-                        {vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Не найден'}
+                        <strong>Автомобиль:</strong> {order.vehicleName}
                       </p>
                       <p>
-                        <strong>Госномер:</strong> {vehicle?.licensePlate ?? 'Не указан'}
+                        <strong>Госномер:</strong> {order.licensePlate}
                       </p>
                       <p>
-                        <strong>Услуга:</strong> {appointment?.serviceName ?? 'Не найдена'}
+                        <strong>Услуга:</strong> {order.serviceName}
                       </p>
                       <p>
-                        <strong>Дата записи:</strong> {appointment?.date ?? 'Не указана'}
+                        <strong>Дата записи:</strong>{' '}
+                        {new Date(order.appointmentAt).toLocaleDateString('ru-RU', moscowTime)}
                       </p>
                       <p>
-                        <strong>Время записи:</strong> {appointment?.time ?? 'Не указано'}
+                        <strong>Время записи:</strong>{' '}
+                        {new Date(order.appointmentAt).toLocaleTimeString('ru-RU', {
+                          ...moscowTime,
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        (Москва)
                       </p>
                       <p>
                         <strong>Дата создания заказа:</strong>{' '}
-                        {new Date(order.createdAt).toLocaleString('ru-RU')}
+                        {new Date(order.createdAt).toLocaleString('ru-RU', moscowTime)}
                       </p>
                     </div>
 
                     <div className="mechanic-problem">
                       <h4>Описание проблемы</h4>
-                      <p>{appointment?.problemDescription || 'Описание отсутствует'}</p>
+                      <p>{order.problemDescription || 'Описание отсутствует'}</p>
                     </div>
 
                     <div className="mechanic-work-section">
                       <h4>Назначенные мне работы</h4>
                       <div className="mechanic-work-list">
-                        {assignedWorks.map((work) => (
-                          <div className="mechanic-work-item" key={work.id}>
-                            <div>
-                              <strong>{work.name}</strong>
-                              <p>Количество: {work.quantity}</p>
-                              <p>Цена за единицу: {work.unitPrice.toLocaleString('ru-RU')} ₽</p>
+                        {assignedWorks.map((work) => {
+                          const next = nextWorkStatus(order.status, work, user?.id);
+                          return (
+                            <div className="mechanic-work-item" key={work.id}>
+                              <div>
+                                <strong>{work.name}</strong>
+                                <p>
+                                  <Badge status={work.status}>
+                                    {workStatusLabels[work.status]}
+                                  </Badge>
+                                </p>
+                                <p>Количество: {work.quantity}</p>
+                                <p>Цена за единицу: {work.unitPrice.toLocaleString('ru-RU')} ₽</p>
+                              </div>
+                              <div className="mechanic-work-actions">
+                                <strong>
+                                  {(work.quantity * work.unitPrice).toLocaleString('ru-RU')} ₽
+                                </strong>
+                                {next && (
+                                  <Button
+                                    disabled={action.pending}
+                                    onClick={() => changeWorkStatus(order, work)}
+                                  >
+                                    {next === 'in_progress' ? 'Начать работу' : 'Завершить работу'}
+                                  </Button>
+                                )}
+                              </div>
                             </div>
-                            <strong>
-                              {(work.quantity * work.unitPrice).toLocaleString('ru-RU')} ₽
-                            </strong>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                       <div className="mechanic-work-total">
                         <strong>Стоимость назначенных работ:</strong>
@@ -214,16 +294,21 @@ function MechanicPage() {
 
                     <div className="mechanic-work-section">
                       <h4>Фотографии и документы</h4>
-                      <OrderAttachmentList attachments={order.attachments ?? []} />
+                      <OrderAttachmentList orderId={order.id} attachments={order.attachments} />
                     </div>
 
+                    <details className="order-disclosure">
+                      <summary>Стоимость заказа</summary>
+                      <OrderPricingSummary order={order} />
+                    </details>
+
                     <div className="mechanic-status-info">
-                      {order.status === 'Создан' && (
+                      {order.status === 'created' && (
                         <p>Заказ создан. Ожидается начало обслуживания.</p>
                       )}
-                      {order.status === 'В работе' && <p>Заказ находится в работе.</p>}
-                      {order.status === 'Завершён' && <p>Обслуживание завершено.</p>}
-                      {order.status === 'Отменён' && <p>Заказ отменён.</p>}
+                      {order.status === 'in_progress' && <p>Заказ находится в работе.</p>}
+                      {order.status === 'completed' && <p>Обслуживание завершено.</p>}
+                      {order.status === 'cancelled' && <p>Заказ отменён.</p>}
                     </div>
                   </div>
                 </Card>

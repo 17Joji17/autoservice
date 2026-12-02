@@ -1,9 +1,9 @@
-import type { ServiceOrder } from './types';
+import type { ApiOrder } from '../../api/orders';
 import { calculateOrderPricing } from './orderPricing';
 import './OrderPricingSummary.css';
 
 type OrderPricingSummaryProps = {
-  order: ServiceOrder;
+  order: ApiOrder;
 };
 
 const formatPrice = (value: number): string =>
@@ -16,8 +16,8 @@ function OrderPricingSummary({ order }: OrderPricingSummaryProps) {
   const { baseServicePrice, worksTotal, partsTotal, preliminaryTotal, actualTotal } =
     calculateOrderPricing(order);
 
-  const isCompleted = order.status === 'Завершён';
-  const isCancelled = order.status === 'Отменён';
+  const isCompleted = order.status === 'completed';
+  const isCancelled = order.status === 'cancelled';
 
   return (
     <div className="order-pricing">
@@ -27,7 +27,7 @@ function OrderPricingSummary({ order }: OrderPricingSummaryProps) {
         <h5>Предварительная стоимость</h5>
 
         <div className="order-pricing-row">
-          <span>Цена услуги по каталогу:</span>
+          <span>Базовая услуга:</span>
           <strong>{formatPrice(baseServicePrice)}</strong>
         </div>
 
@@ -41,11 +41,7 @@ function OrderPricingSummary({ order }: OrderPricingSummaryProps) {
           <strong>{formatPrice(preliminaryTotal)}</strong>
         </div>
 
-        <p className="order-pricing-note">
-          {order.works.length > 0
-            ? 'Предварительная оценка рассчитана по перечню работ и заменяет базовую цену услуги.'
-            : 'Предварительная оценка рассчитана по цене услуги из каталога.'}
-        </p>
+        <p className="order-pricing-note">Стоимость базовой услуги входит в сумму работ.</p>
       </div>
 
       <div className="order-pricing-block">

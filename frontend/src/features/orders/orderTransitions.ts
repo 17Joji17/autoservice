@@ -1,15 +1,12 @@
-import type { ServiceOrderStatus } from './types';
+import type { OrderStatus } from '../../api/orders';
 
-export const allowedTransitions: Record<ServiceOrderStatus, ServiceOrderStatus[]> = {
-  Создан: ['В работе', 'Отменён'],
-  'В работе': ['Завершён', 'Отменён'],
-  Завершён: [],
-  Отменён: [],
+export const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
+  created: ['in_progress', 'cancelled'],
+  in_progress: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
 };
 
-export function canChangeOrderStatus(
-  current: ServiceOrderStatus,
-  next: ServiceOrderStatus,
-): boolean {
+export function canChangeOrderStatus(current: OrderStatus, next: OrderStatus): boolean {
   return allowedTransitions[current].includes(next);
 }

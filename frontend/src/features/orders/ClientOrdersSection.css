@@ -39,17 +39,17 @@
   font-weight: 600;
 }
 
-.client-order-status[data-status='В работе'] {
+.client-order-status[data-status='in_progress'] {
   background: #dbeafe;
   color: #1d4ed8;
 }
 
-.client-order-status[data-status='Завершён'] {
+.client-order-status[data-status='completed'] {
   background: #dcfce7;
   color: #166534;
 }
 
-.client-order-status[data-status='Отменён'] {
+.client-order-status[data-status='cancelled'] {
   background: #fee2e2;
   color: #991b1b;
 }
@@ -152,4 +152,10 @@
   .client-order-cost-total {
     font-size: 17px;
   }
+}
+
+.client-order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
