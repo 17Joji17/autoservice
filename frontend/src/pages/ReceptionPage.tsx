@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router';
+import Modal from '../components/ui/Modal';
+import { Badge, EmptyState, SectionTabs, Table, TableCell } from '../components/ui/Workspace';
 import { useCallback, useState } from 'react';
 import { attachmentsApi } from '../api/attachments';
 import type { OrderAttachment } from '../api/attachments';
@@ -38,7 +41,16 @@ const orderStatusOptions: OrderStatusFilter[] = [
   'cancelled',
 ];
 
+const receptionTabs = [
+  ['appointments', 'Записи клиентов'],
+  ['orders', 'Заказы'],
+] as const;
+
 export default function ReceptionPage() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('section') === 'orders' ? 'orders' : 'appointments';
+  const [selectedId, setSelectedId] = useState<number>();
+  const [appointmentQuery, setAppointmentQuery] = useState('');
   const { withAuth } = useAuth();
   const loadAppointments = useCallback(
     (signal: AbortSignal) => withAuth((token) => bookingApi.listAppointments(token, signal)),
@@ -57,6 +69,7 @@ export default function ReceptionPage() {
   const mechanicList = useApiList(loadMechanics, receptionErrorMessage);
   const appointments = appointmentList.items;
   const orders = orderList.items;
+  const selectedOrder = orders.find((order) => order.id === selectedId);
   const mechanics = mechanicList.items;
   const ordersByAppointment = new Map(orders.map((order) => [order.appointmentId, order]));
   const action = usePendingAction();
@@ -74,6 +87,16 @@ export default function ReceptionPage() {
   const filteredAppointments = appointments.filter(
     (appointment) =>
       (!statusFilter || appointment.status === statusFilter) &&
+      [
+        appointment.clientName,
+        appointment.clientPhone,
+        appointment.vehicleName,
+        appointment.licensePlate,
+      ].some((value) =>
+        value
+          .toLocaleLowerCase('ru-RU')
+          .includes(appointmentQuery.trim().toLocaleLowerCase('ru-RU')),
+      ) &&
       (!appointmentDateFilter || appointment.date === appointmentDateFilter) &&
       matchesMechanic(ordersByAppointment.get(appointment.id), appointmentMechanicFilter),
   );
@@ -276,10 +299,11 @@ export default function ReceptionPage() {
   return (
     <div className="reception-page">
       <div className="reception-heading">
-        <h1>Кабинет мастера-приёмщика</h1>
+        <h1>{view === 'orders' ? 'Заказы на обслуживание' : 'Записи клиентов'}</h1>
         <p>Управление клиентскими записями и заказами на обслуживание</p>
       </div>
 
+      <SectionTabs label="Приёмка" path="/master" active={view} items={receptionTabs} />
       <div className="reception-summary">
         <Card>
           <h3>Всего записей</h3>
@@ -308,7 +332,7 @@ export default function ReceptionPage() {
         </Card>
       </div>
 
-      <section className="reception-section">
+      <section className="reception-section" hidden={view !== 'appointments'}>
         <h2>Записи клиентов</h2>
         {feedback?.section === 'appointment' &&
           !filteredAppointments.some((item) => item.id === feedback.id) && (
@@ -346,6 +370,16 @@ export default function ReceptionPage() {
 
         <div className="reception-filter-fields">
           <div className="reception-filter-field">
+            <label htmlFor="appointment-query">Клиент или автомобиль</label>
+            <input
+              id="appointment-query"
+              type="search"
+              value={appointmentQuery}
+              placeholder="Имя, телефон, марка или госномер"
+              onChange={(event) => setAppointmentQuery(event.target.value)}
+            />
+          </div>
+          <div className="reception-filter-field">
             <label htmlFor="appointment-date-filter">Дата записи</label>
             <input
               id="appointment-date-filter"
@@ -376,6 +410,7 @@ export default function ReceptionPage() {
             variant="secondary"
             onClick={() => {
               setStatusFilter('');
+              setAppointmentQuery('');
               setAppointmentDateFilter('');
               setAppointmentMechanicFilter('all');
             }}
@@ -409,9 +444,9 @@ export default function ReceptionPage() {
                         <h3>Запись №{appointment.id}</h3>
                         <p>{appointment.serviceName}</p>
                       </div>
-                      <span className="appointment-status">
+                      <Badge status={appointment.status}>
                         {bookingStatusLabels[appointment.status]}
-                      </span>
+                      </Badge>
                     </div>
 
                     <div className="reception-appointment-info">
@@ -460,7 +495,15 @@ export default function ReceptionPage() {
                       )}
                       {existingOrder && (
                         <p>
-                          <strong>Заказ №{existingOrder.id} создан</strong>
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedId(existingOrder.id);
+                              setParams({ section: 'orders' });
+                            }}
+                          >
+                            Открыть заказ №{existingOrder.id}
+                          </Button>
                         </p>
                       )}
                       {hasOrder && !existingOrder && <p>Заказ для этой записи уже существует.</p>}
@@ -479,7 +522,7 @@ export default function ReceptionPage() {
         </div>
       </section>
 
-      <section className="reception-section">
+      <section className="reception-section" hidden={view !== 'orders'}>
         <h2>Заказы на обслуживание</h2>
         {feedback?.section === 'order' &&
           !filteredOrders.some((item) => item.id === feedback.id) && (
@@ -575,47 +618,77 @@ export default function ReceptionPage() {
 
         <div className="reception-appointments">
           {ordersUnavailable ? null : orders.length === 0 ? (
-            <Card>
-              <p>Заказы пока не созданы.</p>
-            </Card>
+            <EmptyState>Заказы пока не созданы.</EmptyState>
           ) : filteredOrders.length === 0 ? (
-            <Card>
-              <p>По вашему запросу или выбранным фильтрам заказы не найдены.</p>
-            </Card>
+            <EmptyState>По выбранным фильтрам заказы не найдены.</EmptyState>
           ) : (
-            filteredOrders.map((order) => (
-              <ReceptionOrderCard
-                key={order.id}
-                order={order}
-                mechanics={mechanics}
-                mechanicsUnavailable={mechanicsUnavailable}
-                disabled={action.pending}
-                feedback={
-                  feedback?.section === 'order' && feedback.id === order.id ? feedback : undefined
-                }
-                onUpload={(files) => handleUpload(order.id, files)}
-                onDelete={(attachment) => handleDeleteFile(order.id, attachment)}
-                onRefresh={() =>
-                  updateOrder(
-                    order.id,
-                    (token) => ordersApi.get(token, order.id),
-                    'Заказ обновлён.',
-                  )
-                }
-                onStatus={(status) => handleChangeOrderStatus(order, status)}
-                onAddLine={(kind, line) => handleAddLine(order.id, kind, line)}
-                onAssign={(workId, mechanicId) =>
-                  updateOrder(
-                    order.id,
-                    (token) => ordersApi.assignWork(token, order.id, workId, mechanicId),
-                    mechanicId === null ? 'Назначение исполнителя снято.' : 'Исполнитель назначен.',
-                  )
-                }
-              />
-            ))
+            <Table
+              label="Заказы на обслуживание"
+              headers={['Заказ', 'Клиент и автомобиль', 'Дата записи', 'Статус', 'Действие']}
+            >
+              {filteredOrders.map((order) => (
+                <tr role="row" key={order.id}>
+                  <TableCell label="Заказ">
+                    <strong>№{order.id}</strong>
+                    <small>Запись №{order.appointmentId}</small>
+                  </TableCell>
+                  <TableCell label="Клиент и автомобиль">
+                    {order.clientName}
+                    <small>
+                      {order.vehicleName} · {order.licensePlate}
+                    </small>
+                  </TableCell>
+                  <TableCell label="Дата записи">
+                    {moscowDate(new Date(order.appointmentAt))}
+                  </TableCell>
+                  <TableCell label="Статус">
+                    <Badge status={order.status}>{orderStatusLabels[order.status]}</Badge>
+                  </TableCell>
+                  <TableCell label="Действие">
+                    <Button variant="outline" onClick={() => setSelectedId(order.id)}>
+                      Открыть
+                    </Button>
+                  </TableCell>
+                </tr>
+              ))}
+            </Table>
           )}
         </div>
       </section>
+      {view === 'orders' && selectedOrder && (
+        <Modal title={'Заказ на обслуживание'} onClose={() => setSelectedId(undefined)}>
+          <ReceptionOrderCard
+            key={selectedOrder.id}
+            order={selectedOrder}
+            mechanics={mechanics}
+            mechanicsUnavailable={mechanicsUnavailable}
+            disabled={action.pending}
+            feedback={
+              feedback?.section === 'order' && feedback.id === selectedOrder.id
+                ? feedback
+                : undefined
+            }
+            onUpload={(files) => handleUpload(selectedOrder.id, files)}
+            onDelete={(attachment) => handleDeleteFile(selectedOrder.id, attachment)}
+            onRefresh={() =>
+              updateOrder(
+                selectedOrder.id,
+                (token) => ordersApi.get(token, selectedOrder.id),
+                'Заказ обновлён.',
+              )
+            }
+            onStatus={(status) => handleChangeOrderStatus(selectedOrder, status)}
+            onAddLine={(kind, line) => handleAddLine(selectedOrder.id, kind, line)}
+            onAssign={(workId, mechanicId) =>
+              updateOrder(
+                selectedOrder.id,
+                (token) => ordersApi.assignWork(token, selectedOrder.id, workId, mechanicId),
+                mechanicId === null ? 'Назначение исполнителя снято.' : 'Исполнитель назначен.',
+              )
+            }
+          />
+        </Modal>
+      )}
     </div>
   );
 }

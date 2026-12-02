@@ -1,3 +1,7 @@
+import { Link, useSearchParams } from 'react-router';
+import { Badge, SectionTabs } from '../components/ui/Workspace';
+import Icon from '../components/ui/Icon';
+import { ordersApi } from '../api/orders';
 import { useCallback, useEffect, useState } from 'react';
 
 import { bookingApi } from '../api/booking';
@@ -29,7 +33,38 @@ async function confirmAvailability(slot: BookingSlot, serviceId: number) {
   }
 }
 
+const clientTabs = [
+  ['overview', 'Обзор'],
+  ['vehicles', 'Автомобили'],
+  ['appointments', 'Записи'],
+  ['orders', 'Заказы'],
+  ['history', 'История'],
+  ['profile', 'Профиль'],
+] as const;
+
+function ClientOrderCount() {
+  const { withAuth } = useAuth();
+  const load = useCallback(
+    (signal: AbortSignal) => withAuth((token) => ordersApi.list(token, signal)),
+    [withAuth],
+  );
+  const orders = useApiList(load);
+  return (
+    <Card>
+      <h3>Мои заказы</h3>
+      <div className="summary-number">
+        {orders.loading || orders.error ? '—' : orders.items.length}
+      </div>
+      <Link className="profile-link" to="/client?section=orders">
+        Открыть заказы
+      </Link>
+    </Card>
+  );
+}
+
 function ClientPage() {
+  const [params, setParams] = useSearchParams();
+  const activeSection = clientTabs.find(([id]) => id === params.get('section'))?.[0] ?? 'overview';
   const { user, withAuth } = useAuth();
   const loadVehicles = useCallback(
     (signal: AbortSignal) => withAuth((token) => bookingApi.listVehicles(token, signal)),
@@ -51,7 +86,9 @@ function ClientPage() {
 
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [editingVehicleId, setEditingVehicleId] = useState<number | null>(null);
-  const [isAppointmentFormOpen, setIsAppointmentFormOpen] = useState(false);
+  const [isAppointmentFormOpen, setIsAppointmentFormOpen] = useState(
+    () => params.get('new') === '1',
+  );
   const [reschedulingAppointmentId, setReschedulingAppointmentId] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
   const [appointmentNotice, setAppointmentNotice] = useState('');
@@ -168,6 +205,10 @@ function ClientPage() {
     });
   }
 
+  const nearest = appointments
+    .filter((item) => item.status !== 'cancelled' && Date.parse(item.startsAt) > now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
+
   return (
     <div className="client-page">
       <div className="client-heading">
@@ -177,7 +218,53 @@ function ClientPage() {
         </div>
       </div>
 
-      <div className="client-summary">
+      <SectionTabs
+        label="Разделы личного кабинета"
+        path="/client"
+        active={activeSection}
+        items={clientTabs}
+      />
+      <div className="overview-banner" hidden={activeSection !== 'overview'}>
+        <Card className="overview-next">
+          <div className="overview-next-title">
+            <Icon name="calendar" />
+            <h2>Ближайшая запись</h2>
+          </div>
+          {nearest ? (
+            <>
+              <Badge status={nearest.status}>{bookingStatusLabels[nearest.status]}</Badge>
+              <h3>{nearest.serviceName}</h3>
+              <p>
+                {nearest.date} · {nearest.time} (Москва) · пост №{nearest.bayId}
+              </p>
+            </>
+          ) : (
+            <p>
+              {appointmentList.loading
+                ? 'Загружаем записи…'
+                : appointmentList.error || 'Предстоящих записей пока нет.'}
+            </p>
+          )}
+          <div className="hero-actions">
+            <Button
+              onClick={() => {
+                setReschedulingAppointmentId(null);
+                setIsAppointmentFormOpen(true);
+                setParams({ section: 'appointments' });
+              }}
+            >
+              <Icon name="calendar" />
+              Записаться на обслуживание
+            </Button>
+            {!vehicles.length && !vehicleList.loading && !vehicleList.error && (
+              <Link className="ui-button ui-button--outline" to="/client?section=vehicles">
+                Добавить автомобиль
+              </Link>
+            )}
+          </div>
+        </Card>
+      </div>
+      <div className="client-summary" hidden={activeSection !== 'overview'}>
         <Card>
           <h3>Мои автомобили</h3>
 
@@ -197,11 +284,14 @@ function ClientPage() {
 
           <p>Всего записей</p>
         </Card>
+        {activeSection === 'overview' && <ClientOrderCount />}
       </div>
 
-      <ProfileSection />
+      <div hidden={activeSection !== 'profile'}>
+        <ProfileSection />
+      </div>
 
-      <section className="client-section">
+      <section className="client-section" hidden={activeSection !== 'vehicles'}>
         <div className="client-section-title">
           <h2>Мои автомобили</h2>
 
@@ -272,34 +362,7 @@ function ClientPage() {
         </div>
       </section>
 
-      <section className="client-section">
-        <h2>Каталог услуг</h2>
-
-        <ApiListStatus {...serviceList} />
-        {!serviceList.loading && !serviceList.error && availableServices.length === 0 && (
-          <p>Сейчас нет доступных услуг для записи.</p>
-        )}
-
-        <div className="client-grid">
-          {availableServices.map((service) => (
-            <Card key={service.id}>
-              <div className="service-card">
-                <h3>{service.name}</h3>
-
-                <p>{service.description}</p>
-
-                <div className="service-details">
-                  <span>{service.price.toLocaleString('ru-RU')} ₽</span>
-
-                  <span>{service.durationMinutes} мин.</span>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      <section className="client-section">
+      <section className="client-section" hidden={activeSection !== 'appointments'}>
         <div className="client-section-title">
           <h2>Записи на обслуживание</h2>
 
@@ -397,9 +460,9 @@ function ClientPage() {
                   </div>
 
                   <div className="appointment-actions">
-                    <span className="appointment-status">
+                    <Badge status={appointment.status}>
                       {bookingStatusLabels[appointment.status]}
-                    </span>
+                    </Badge>
 
                     {canManageAppointment && (
                       <>
@@ -421,7 +484,7 @@ function ClientPage() {
                         </Button>
 
                         <Button
-                          variant="secondary"
+                          variant="danger"
                           disabled={
                             appointmentAction.pending ||
                             appointmentList.loading ||
@@ -441,7 +504,36 @@ function ClientPage() {
         </div>
       </section>
 
-      <ClientOrdersSection />
+      <section className="client-section" hidden={activeSection !== 'appointments'}>
+        <h2>Каталог услуг</h2>
+
+        <ApiListStatus {...serviceList} />
+        {!serviceList.loading && !serviceList.error && availableServices.length === 0 && (
+          <p>Сейчас нет доступных услуг для записи.</p>
+        )}
+
+        <div className="client-grid">
+          {availableServices.map((service) => (
+            <Card key={service.id}>
+              <div className="service-card">
+                <h3>{service.name}</h3>
+
+                <p>{service.description}</p>
+
+                <div className="service-details">
+                  <span>{service.price.toLocaleString('ru-RU')} ₽</span>
+
+                  <span>{service.durationMinutes} мин.</span>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {(activeSection === 'orders' || activeSection === 'history') && (
+        <ClientOrdersSection historyOnly={activeSection === 'history'} />
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Badge } from '../components/ui/Workspace';
 import { useCallback, useState } from 'react';
 import { ApiError, apiErrorMessage } from '../api/client';
 import { ordersApi } from '../api/orders';
@@ -188,9 +189,7 @@ function MechanicPage() {
                         <h3>Заказ №{order.id}</h3>
                         <p>Запись №{order.appointmentId}</p>
                       </div>
-                      <span className="mechanic-order-status" data-status={order.status}>
-                        {orderStatusLabels[order.status]}
-                      </span>
+                      <Badge status={order.status}>{orderStatusLabels[order.status]}</Badge>
                     </div>
 
                     <div className="mechanic-filters">
@@ -262,7 +261,11 @@ function MechanicPage() {
                             <div className="mechanic-work-item" key={work.id}>
                               <div>
                                 <strong>{work.name}</strong>
-                                <p>{workStatusLabels[work.status]}</p>
+                                <p>
+                                  <Badge status={work.status}>
+                                    {workStatusLabels[work.status]}
+                                  </Badge>
+                                </p>
                                 <p>Количество: {work.quantity}</p>
                                 <p>Цена за единицу: {work.unitPrice.toLocaleString('ru-RU')} ₽</p>
                               </div>
@@ -294,7 +297,10 @@ function MechanicPage() {
                       <OrderAttachmentList orderId={order.id} attachments={order.attachments} />
                     </div>
 
-                    <OrderPricingSummary order={order} />
+                    <details className="order-disclosure">
+                      <summary>Стоимость заказа</summary>
+                      <OrderPricingSummary order={order} />
+                    </details>
 
                     <div className="mechanic-status-info">
                       {order.status === 'created' && (

@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router';
+import { Badge, SectionTabs, Table, TableCell } from '../components/ui/Workspace';
 import { useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -167,7 +169,14 @@ function serviceErrorMessage(error: unknown) {
   return apiErrorMessage(error);
 }
 
+const adminTabs = [
+  ['services', 'Услуги'],
+  ['staff', 'Сотрудники'],
+] as const;
+
 function AdminPage() {
+  const [params] = useSearchParams();
+  const view = params.get('section') === 'staff' ? 'staff' : 'services';
   const { withAuth } = useAuth();
   const loadServices = useCallback(
     (signal: AbortSignal) => withAuth((token) => adminCatalogApi.list(token, signal)),
@@ -264,12 +273,13 @@ function AdminPage() {
   return (
     <div className="admin-page">
       <div className="admin-heading">
-        <h1>Панель администратора</h1>
+        <h1>{view === 'staff' ? 'Сотрудники' : 'Управление услугами'}</h1>
 
         <p>Управление каталогом услуг и сотрудниками автосервиса</p>
       </div>
 
-      <div className="admin-summary">
+      <SectionTabs label="Администрирование" path="/admin" active={view} items={adminTabs} />
+      <div className="admin-summary" hidden={view !== 'services'}>
         <Card>
           <h3>Всего услуг</h3>
 
@@ -289,7 +299,7 @@ function AdminPage() {
         </Card>
       </div>
 
-      <section className="admin-section">
+      <section className="admin-section" hidden={view !== 'services'}>
         <div className="admin-section-heading">
           <h2>Каталог услуг</h2>
 
@@ -306,6 +316,7 @@ function AdminPage() {
         </div>
 
         <ApiListStatus {...serviceList} disabled={action.pending} />
+        <div id="catalog-form" />
 
         {(formMode === 'create' || editingService) && (
           <ServiceForm
@@ -345,62 +356,56 @@ function AdminPage() {
               </p>
             </Card>
           ) : (
-            filteredServices.map((service) => {
-              const isAvailable = service.isAvailable;
-
-              return (
-                <Card key={service.id}>
-                  <div className="admin-service">
-                    <div className="admin-service-heading">
-                      <div>
-                        <h3>{service.name}</h3>
-
-                        <p>{service.description}</p>
-                      </div>
-
-                      <span className="admin-service-status" data-available={String(isAvailable)}>
-                        {isAvailable ? 'Доступна' : 'Недоступна'}
-                      </span>
-                    </div>
-
-                    <div className="admin-service-details">
-                      <p>
-                        <strong>Цена:</strong> {service.price.toLocaleString('ru-RU')} ₽
-                      </p>
-
-                      <p>
-                        <strong>Продолжительность:</strong> {service.durationMinutes} мин.
-                      </p>
-                    </div>
-
-                    <div className="admin-service-actions">
+            <Table
+              label="Каталог услуг"
+              headers={['Услуга', 'Цена', 'Длительность', 'Доступность', 'Действия']}
+            >
+              {filteredServices.map((service) => (
+                <tr role="row" key={service.id}>
+                  <TableCell label="Услуга">
+                    <strong>{service.name}</strong>
+                    <small>{service.description}</small>
+                  </TableCell>
+                  <TableCell label="Цена">{service.price.toLocaleString('ru-RU')} ₽</TableCell>
+                  <TableCell label="Длительность">{service.durationMinutes} мин.</TableCell>
+                  <TableCell label="Доступность">
+                    <Badge status={service.isAvailable ? 'available' : 'unavailable'}>
+                      {service.isAvailable ? 'Доступна' : 'Недоступна'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell label="Действия">
+                    <div className="table-actions">
                       <Button
-                        variant="secondary"
+                        variant="outline"
                         disabled={busy}
                         onClick={() => {
                           setFormMode(service.id);
                           setFeedback(undefined);
+                          document
+                            .getElementById('catalog-form')
+                            ?.scrollIntoView({ block: 'nearest' });
                         }}
                       >
                         Редактировать
                       </Button>
-
                       <Button
-                        variant="secondary"
+                        variant={service.isAvailable ? 'warning' : 'success'}
                         disabled={busy || formMode === service.id}
                         onClick={() => handleToggleAvailability(service)}
                       >
-                        {isAvailable ? 'Сделать недоступной' : 'Сделать доступной'}
+                        {service.isAvailable ? 'Отключить' : 'Включить'}
                       </Button>
                     </div>
-                  </div>
-                </Card>
-              );
-            })
+                  </TableCell>
+                </tr>
+              ))}
+            </Table>
           )}
         </div>
       </section>
-      <StaffSection />
+      <div hidden={view !== 'staff'}>
+        <StaffSection />
+      </div>
     </div>
   );
 }

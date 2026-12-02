@@ -31,7 +31,10 @@ function LoginPage() {
   if (user) {
     const { homePath } = roleInfo[user.role];
     const from = state?.from;
-    const canReturn = from === '/profile' || (user.role === 'admin' && from === '/master');
+    const canReturn =
+      from === '/profile' ||
+      (user.role === 'admin' && from === '/master') ||
+      (user.role === 'client' && from === '/client?section=appointments&new=1');
     return <Navigate to={canReturn ? from : homePath} replace />;
   }
 
@@ -80,7 +83,7 @@ function LoginPage() {
             {...register('password')}
           />
 
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" loading={isSubmitting}>
             Войти
           </Button>
 

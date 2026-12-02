@@ -21,6 +21,7 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
     formState: { errors, isSubmitting },
   } = useForm<StaffFormValues>({
     resolver: zodResolver(staffSchema),
+    mode: 'onTouched',
     defaultValues: { role: 'mechanic' },
   });
   const busy = disabled || isSubmitting;
@@ -77,6 +78,7 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
 
           <Input
             label="Пароль"
+            hint="От 8 до 72 байт. Например, A занимает 1 байт, а Я — 2."
             type="password"
             autoComplete="new-password"
             disabled={busy}

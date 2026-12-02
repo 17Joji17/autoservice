@@ -1,3 +1,4 @@
+import { Badge } from '../../components/ui/Workspace';
 import { useState } from 'react';
 import type { ApiOrder, OrderLineInput, OrderStatusUpdate } from '../../api/orders';
 import type { Mechanic } from '../../api/staff';
@@ -61,7 +62,7 @@ export default function ReceptionOrderCard({
             <h3>Заказ №{order.id}</h3>
             <p>На основании записи №{order.appointmentId}</p>
           </div>
-          <span className="appointment-status">{orderStatusLabels[order.status]}</span>
+          <Badge status={order.status}>{orderStatusLabels[order.status]}</Badge>
         </div>
 
         <div className="reception-status-controls">
@@ -78,7 +79,7 @@ export default function ReceptionOrderCard({
               </Button>
             )}
             {canChangeServerOrderStatus(order, 'cancelled') && (
-              <Button variant="secondary" disabled={disabled} onClick={() => onStatus('cancelled')}>
+              <Button variant="danger" disabled={disabled} onClick={() => onStatus('cancelled')}>
                 Отменить заказ
               </Button>
             )}
@@ -112,6 +113,10 @@ export default function ReceptionOrderCard({
           </p>
         </div>
 
+        <div className="reception-problem">
+          <h4>Описание неисправности</h4>
+          <p>{order.problemDescription || 'Описание отсутствует'}</p>
+        </div>
         <div className="reception-order-works">
           <h4>Выполняемые работы</h4>
           {order.works.length === 0 ? (

@@ -6,17 +6,21 @@ type ApiListStatusProps = {
   retry: () => void;
   disabled?: boolean;
 };
-
 export default function ApiListStatus({ loading, error, retry, disabled }: ApiListStatusProps) {
-  if (loading) return <p role="status">Загрузка…</p>;
+  if (loading)
+    return (
+      <div className="request-state" role="status">
+        <span className="spinner" aria-hidden="true" />
+        Загружаем данные…
+      </div>
+    );
   if (!error) return null;
-
   return (
-    <div>
+    <div className="request-state">
       <p className="form-message" role="alert">
         {error}
       </p>
-      <Button variant="secondary" onClick={retry} disabled={disabled}>
+      <Button variant="outline" onClick={retry} disabled={disabled}>
         Повторить загрузку
       </Button>
     </div>

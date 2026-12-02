@@ -1,3 +1,4 @@
+import Button from '../../components/ui/Button';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentsApi } from '../../api/attachments';
 import type { OrderAttachment } from '../../api/attachments';
@@ -132,15 +133,14 @@ export default function OrderAttachmentList({
                   {downloading === attachment.id ? 'Получение файла…' : 'Скачать'}
                 </button>
                 {onDelete && (
-                  <button
-                    type="button"
-                    className="order-file-action order-file-delete"
+                  <Button
+                    variant="danger"
                     disabled={disabled || downloading !== undefined}
                     onClick={() => onDelete(attachment)}
                     aria-label={`Удалить файл ${attachment.name}`}
                   >
                     Удалить
-                  </button>
+                  </Button>
                 )}
               </div>
             </li>

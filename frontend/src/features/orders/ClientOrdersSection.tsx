@@ -15,9 +15,8 @@ import './ClientOrdersSection.css';
 
 const formatPrice = (price: number) => `${price.toLocaleString('ru-RU')} ₽`;
 
-function ClientOrdersSection() {
+function ClientOrdersSection({ historyOnly }: { historyOnly: boolean }) {
   const { user, withAuth } = useAuth();
-  const [historyOnly, setHistoryOnly] = useState(false);
   const loadOrders = useCallback(
     (signal: AbortSignal) =>
       withAuth((token) => ordersApi.list(token, signal, historyOnly ? 'completed' : undefined)),
@@ -47,24 +46,10 @@ function ClientOrdersSection() {
   return (
     <section className="client-section">
       <div className="client-section-title">
-        <h2>Мои заказы</h2>
+        <h2>{historyOnly ? 'История обслуживания' : 'Мои заказы'}</h2>
       </div>
 
       <div className="client-order-filters">
-        <Button
-          variant={historyOnly ? 'secondary' : 'primary'}
-          disabled={action.pending}
-          onClick={() => setHistoryOnly(false)}
-        >
-          Все заказы
-        </Button>
-        <Button
-          variant={historyOnly ? 'primary' : 'secondary'}
-          disabled={action.pending}
-          onClick={() => setHistoryOnly(true)}
-        >
-          История обслуживания
-        </Button>
         <Button
           variant="secondary"
           disabled={orders.loading || action.pending}

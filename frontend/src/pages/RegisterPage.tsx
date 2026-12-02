@@ -24,7 +24,7 @@ function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
-    mode: 'onSubmit',
+    mode: 'onTouched',
   });
 
   if (restoring) return <p role="status">Проверяем сеанс…</p>;
@@ -83,6 +83,7 @@ function RegisterPage() {
 
           <Input
             label="Пароль"
+            hint="От 8 до 72 байт. Например, A занимает 1 байт, а Я — 2."
             type="password"
             placeholder="Придумайте пароль"
             autoComplete="new-password"
@@ -99,7 +100,7 @@ function RegisterPage() {
             {...register('confirmPassword')}
           />
 
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" loading={isSubmitting}>
             Зарегистрироваться
           </Button>
 

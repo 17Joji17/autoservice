@@ -1,11 +1,101 @@
-function HomePage() {
+import { Link } from 'react-router';
+import { bookingApi } from '../api/booking';
+import ApiListStatus from '../components/ui/ApiListStatus';
+import Card from '../components/ui/Card';
+import Icon from '../components/ui/Icon';
+import { roleInfo, useAuth } from '../context/AuthContext';
+import { useApiList } from '../hooks/useApiList';
+import workshop from '../assets/workshop.jpg';
+import './HomePage.css';
+
+const bookingPath = '/client?section=appointments&new=1';
+
+export default function HomePage() {
+  const { user, restoring } = useAuth();
+  const catalog = useApiList(bookingApi.listServices);
+  const target =
+    user?.role === 'client' ? bookingPath : user ? roleInfo[user.role].homePath : '/login';
+
   return (
-    <section className="welcome">
-      <h1>Добро пожаловать в Автосервис-АСА</h1>
-      <p>Онлайн-запись на обслуживание автомобилей, управление заказами и отслеживание ремонта.</p>
-      <div className="development-status">Прототип находится в разработке</div>
-    </section>
+    <div className="public-home">
+      <section className="service-hero">
+        <div className="service-hero-copy">
+          <p className="service-hero-label">АВТОСЕРВИС-АСА</p>
+          <h1>Обслуживание автомобиля под контролем</h1>
+          <p>
+            Выберите услугу, запишитесь на удобное время и следите за работами в личном кабинете.
+          </p>
+          {!restoring && (
+            <div className="hero-actions">
+              <Link
+                className="ui-button ui-button--primary"
+                to={target}
+                state={{ from: bookingPath }}
+              >
+                {user && user.role !== 'client' ? 'Открыть кабинет' : 'Записаться на обслуживание'}{' '}
+                <Icon name="arrow" />
+              </Link>
+              {!user && (
+                <Link className="ui-button ui-button--outline" to="/register">
+                  Создать аккаунт
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+        <img
+          src={workshop}
+          width="1536"
+          height="1024"
+          alt="Иллюстрация автомобиля в сервисной зоне"
+          fetchPriority="high"
+        />
+      </section>
+      <section className="public-section">
+        <h2>Доступные услуги</h2>
+        <ApiListStatus {...catalog} />
+        {!catalog.loading &&
+          !catalog.error &&
+          (catalog.items.length ? (
+            <div className="public-grid">
+              {catalog.items.slice(0, 3).map((service) => (
+                <Card key={service.id}>
+                  <div className="home-icon">
+                    <Icon name="tool" />
+                  </div>
+                  <h3>{service.name}</h3>
+                  <p>{service.description}</p>
+                  <div className="home-service-meta">
+                    <strong>{service.price.toLocaleString('ru-RU')} ₽</strong>
+                    <span>{service.durationMinutes} мин.</span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <p className="empty-state">Сейчас нет услуг, доступных для записи.</p>
+          ))}
+      </section>
+      <section className="public-section">
+        <h2>Всё об обслуживании в одном месте</h2>
+        <div className="public-grid home-benefits">
+          <Card>
+            <Icon name="calendar" />
+            <h3>Запись онлайн</h3>
+            <p>Свободное время и посты обслуживания видны при бронировании.</p>
+          </Card>
+          <Card>
+            <Icon name="tool" />
+            <h3>Ход работ</h3>
+            <p>В заказе видны его статус, работы, запчасти и стоимость.</p>
+          </Card>
+          <Card>
+            <Icon name="file" />
+            <h3>История обслуживания</h3>
+            <p>Завершённые заказы и прикреплённые документы доступны в кабинете.</p>
+          </Card>
+        </div>
+      </section>
+    </div>
   );
 }
-
-export default HomePage;

@@ -1,3 +1,6 @@
+import Select from '../../components/ui/Select';
+import Textarea from '../../components/ui/Textarea';
+import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -28,6 +31,7 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
     control,
     resetField,
     setError,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<AppointmentFormData>({
     resolver: zodResolver(appointmentSchema),
@@ -41,6 +45,10 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
     },
   });
 
+  const [step, setStep] = useState(0);
+  const steps = ['Автомобиль', 'Услуга', 'Дата и время', 'Подтверждение'];
+  const vehicleId = useWatch({ control, name: 'vehicleId' });
+  const selectedSlot = useWatch({ control, name: 'slot' });
   const serviceId = useWatch({ control, name: 'serviceId' });
   const date = useWatch({ control, name: 'date' });
   const availability = useBookingSlots(date, Number(serviceId));
@@ -51,9 +59,21 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
     availability.refresh();
   };
 
+  async function nextStep() {
+    if (busy) return;
+    const fields =
+      step === 0
+        ? (['vehicleId'] as const)
+        : step === 1
+          ? (['serviceId'] as const)
+          : (['date', 'slot'] as const);
+    if (await trigger([...fields], { shouldFocus: true })) setStep(Math.min(step + 1, 3));
+  }
+
   async function onSubmit(data: AppointmentFormData) {
     const slot = availability.findSlot(data.slot);
     if (!slot) {
+      setStep(2);
       setError('slot', { message: 'Выберите доступное время и пост.' });
       return;
     }
@@ -66,21 +86,46 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
         problemDescription: data.problemDescription,
       });
     } catch (error) {
-      setError('root', { message: availability.submitError(error, clearSlot) });
+      setError('root', {
+        message: availability.submitError(error, () => {
+          clearSlot();
+          setStep(2);
+        }),
+      });
     }
   }
 
   return (
     <Card>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="vehicle-form">
+      <form
+        onSubmit={
+          step === 3
+            ? handleSubmit(onSubmit)
+            : (event) => {
+                event.preventDefault();
+                void nextStep();
+              }
+        }
+        noValidate
+        className="vehicle-form"
+      >
         <h3>Новая запись на обслуживание</h3>
 
-        <div className="vehicle-form-grid">
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-vehicle">Автомобиль</label>
-
-            <select
-              id="appointment-vehicle"
+        <ol className="wizard-steps" aria-label="Шаги записи">
+          {steps.map((label, index) => (
+            <li key={label} aria-current={index === step ? 'step' : undefined}>
+              {index + 1}. <span>{label}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="wizard-title" role="status">
+          Шаг {step + 1} из 4 · {steps[step]}
+        </p>
+        <div className="vehicle-form-grid wizard-fields">
+          <div className="appointment-form-field" hidden={step !== 0}>
+            <Select
+              label="Автомобиль"
+              error={errors.vehicleId?.message}
               className="appointment-select"
               disabled={busy}
               {...register('vehicleId')}
@@ -92,18 +137,13 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
                   {vehicle.brand} {vehicle.model} — {vehicle.licensePlate}
                 </option>
               ))}
-            </select>
-
-            {errors.vehicleId?.message && (
-              <span className="appointment-field-error">{errors.vehicleId.message}</span>
-            )}
+            </Select>
           </div>
 
-          <div className="appointment-form-field">
-            <label htmlFor="appointment-service">Услуга</label>
-
-            <select
-              id="appointment-service"
+          <div className="appointment-form-field" hidden={step !== 1}>
+            <Select
+              label="Услуга"
+              error={errors.serviceId?.message}
               className="appointment-select"
               disabled={busy}
               {...register('serviceId', { onChange: changeSlotQuery })}
@@ -115,43 +155,45 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
                   {service.name} — {service.durationMinutes} мин.
                 </option>
               ))}
-            </select>
-
-            {errors.serviceId?.message && (
-              <span className="appointment-field-error">{errors.serviceId.message}</span>
-            )}
+            </Select>
           </div>
 
-          <Input
-            label="Дата обслуживания"
-            type="date"
-            error={errors.date?.message}
-            min={moscowDate()}
-            disabled={busy}
-            {...register('date', { onChange: changeSlotQuery })}
-          />
+          <div className="wizard-slot" hidden={step !== 2}>
+            <Input
+              label="Дата обслуживания"
+              type="date"
+              error={errors.date?.message}
+              min={moscowDate()}
+              disabled={busy}
+              {...register('date', { onChange: changeSlotQuery })}
+            />
 
-          <BookingSlotSelect
-            field={register('slot')}
-            availability={availability}
-            disabled={busy}
-            error={errors.slot?.message}
-          />
-
-          <div className="appointment-form-field appointment-form-field--full">
-            <label htmlFor="appointment-problem">Описание проблемы</label>
-
-            <textarea
-              id="appointment-problem"
+            <BookingSlotSelect
+              field={register('slot')}
+              availability={availability}
+              disabled={busy}
+              error={errors.slot?.message}
+            />
+          </div>
+          <div className="booking-review" hidden={step !== 3}>
+            <strong>
+              {vehicles.find((vehicle) => vehicle.id === Number(vehicleId))?.licensePlate}
+            </strong>
+            <span>{services.find((service) => service.id === Number(serviceId))?.name}</span>
+            <span>
+              {date} · {availability.findSlot(selectedSlot)?.time} (Москва) · пост №
+              {availability.findSlot(selectedSlot)?.bayId}
+            </span>
+          </div>
+          <div className="appointment-form-field appointment-form-field--full" hidden={step !== 3}>
+            <Textarea
+              label="Описание проблемы"
+              error={errors.problemDescription?.message}
               rows={4}
               placeholder="Например, появился посторонний шум при движении..."
               disabled={busy}
               {...register('problemDescription')}
             />
-
-            {errors.problemDescription?.message && (
-              <span className="appointment-field-error">{errors.problemDescription.message}</span>
-            )}
           </div>
         </div>
 
@@ -162,8 +204,17 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
         )}
 
         <div className="vehicle-form-actions">
-          <Button type="submit" disabled={busy || availability.slots.length === 0}>
-            Создать запись
+          {step > 0 && (
+            <Button variant="outline" disabled={busy} onClick={() => setStep(step - 1)}>
+              Назад
+            </Button>
+          )}
+          <Button
+            type="submit"
+            loading={busy}
+            disabled={step === 3 && availability.slots.length === 0}
+          >
+            {step === 3 ? 'Подтвердить запись' : 'Продолжить'}
           </Button>
 
           <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>

@@ -4,10 +4,19 @@ import { clientSchema } from '../client/clientSchema';
 
 export const registerSchema = clientSchema
   .extend({
-    password: z.string().refine((value) => {
+    password: z.string().superRefine((value, context) => {
       const bytes = new TextEncoder().encode(value).length;
-      return bytes >= 8 && bytes <= 72;
-    }, 'Пароль должен содержать от 8 до 72 байт'),
+      if (bytes < 8)
+        context.addIssue({
+          code: 'custom',
+          message: 'Пароль слишком короткий. Используйте не менее 8 байт.',
+        });
+      if (bytes > 72)
+        context.addIssue({
+          code: 'custom',
+          message: 'Пароль слишком длинный. Сократите его до 72 байт.',
+        });
+    }),
     confirmPassword: z.string().min(1, 'Подтвердите пароль'),
   })
   .refine((data) => data.password === data.confirmPassword, {

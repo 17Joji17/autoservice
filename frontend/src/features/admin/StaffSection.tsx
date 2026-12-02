@@ -1,3 +1,4 @@
+import { Table, TableCell } from '../../components/ui/Workspace';
 import { useCallback, useState } from 'react';
 import { staffApi } from '../../api/staff';
 import type { StaffInput } from '../../api/staff';
@@ -84,28 +85,18 @@ export default function StaffSection() {
             <p>Сотрудники пока не добавлены.</p>
           </Card>
         ) : (
-          <div className="admin-services-list">
+          <Table label="Сотрудники" headers={['Имя', 'Роль', 'Email', 'Телефон']}>
             {staff.items.map((member) => (
-              <Card key={member.id}>
-                <div className="admin-service">
-                  <div className="admin-service-heading">
-                    <div>
-                      <h3>{member.name}</h3>
-                      <p>{roleInfo[member.role].label}</p>
-                    </div>
-                  </div>
-                  <div className="admin-service-details">
-                    <p>
-                      <strong>Email:</strong> {member.email}
-                    </p>
-                    <p>
-                      <strong>Телефон:</strong> {member.phone}
-                    </p>
-                  </div>
-                </div>
-              </Card>
+              <tr role="row" key={member.id}>
+                <TableCell label="Имя">
+                  <strong>{member.name}</strong>
+                </TableCell>
+                <TableCell label="Роль">{roleInfo[member.role].label}</TableCell>
+                <TableCell label="Email">{member.email}</TableCell>
+                <TableCell label="Телефон">{member.phone}</TableCell>
+              </tr>
             ))}
-          </div>
+          </Table>
         ))}
     </section>
   );

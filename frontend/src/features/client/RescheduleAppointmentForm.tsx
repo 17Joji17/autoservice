@@ -62,13 +62,15 @@ export default function RescheduleAppointmentForm({
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="vehicle-form">
         <h3>Перенос записи</h3>
 
-        <p>
-          <strong>Услуга:</strong> {appointment.serviceName}
-        </p>
-        <p>
-          <strong>Текущая дата и время:</strong> {appointment.date} в {appointment.time} (Москва),
-          пост №{appointment.bayId}
-        </p>
+        <div className="booking-review">
+          <p>
+            <strong>Услуга:</strong> {appointment.serviceName}
+          </p>
+          <p>
+            <strong>Текущая дата и время:</strong> {appointment.date} в {appointment.time} (Москва),
+            пост №{appointment.bayId}
+          </p>
+        </div>
 
         <div className="vehicle-form-grid">
           <Input
@@ -94,7 +96,7 @@ export default function RescheduleAppointmentForm({
         )}
 
         <div className="vehicle-form-actions">
-          <Button type="submit" disabled={busy || availability.slots.length === 0}>
+          <Button type="submit" loading={busy} disabled={availability.slots.length === 0}>
             Сохранить перенос
           </Button>
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
