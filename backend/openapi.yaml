@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Автосервис АСА API
   version: 1.0.0
-  description: REST API для клиентов и сотрудников автосервиса. Даты и время слотов трактуются в Europe/Moscow.
+  description: REST API для клиентов и сотрудников автосервиса. Даты и время слотов трактуются в Europe/Moscow. На любом защищённом маршруте сбой БД при проверке токена возвращает 503 database_unavailable; отсутствие пользователя или недействительный токен возвращает 401.
 servers:
   - url: http://localhost:8080/api/v1
 tags:
@@ -96,6 +96,82 @@ paths:
       responses:
         '200': {description: Автомобиль обновлён, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
         '404': {$ref: '#/components/responses/NotFound'}
+  /vehicles/{id}/photo:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      tags: [Booking]
+      security: [{bearerAuth: []}]
+      summary: Фото своего автомобиля (клиент)
+      responses:
+        '200':
+          description: Закрытое фото автомобиля
+          content:
+            image/jpeg: {schema: {type: string, format: binary}}
+            image/png: {schema: {type: string, format: binary}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {description: Хранилище фото недоступно}
+    post:
+      tags: [Booking]
+      security: [{bearerAuth: []}]
+      summary: Добавить или заменить фото своего автомобиля (клиент)
+      description: JPEG или PNG до 5 МиБ и 40 мегапикселей, не более 12000 пикселей по каждой стороне. Фото необязательно. При ошибке загрузки предыдущее фото сохраняется.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200': {description: Фото сохранено, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '503': {description: Хранилище фото недоступно}
+    delete:
+      tags: [Booking]
+      security: [{bearerAuth: []}]
+      summary: Убрать фото своего автомобиля (клиент)
+      responses:
+        '200': {description: Фото убрано, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {description: Хранилище фото недоступно}
+  /service-categories:
+    get:
+      tags: [Catalog]
+      summary: Разделы каталога услуг
+      responses:
+        '200': {description: Все разделы, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ServiceCategory'}}}}}
+    post:
+      tags: [Catalog]
+      security: [{bearerAuth: []}]
+      summary: Создать раздел услуг (администратор)
+      requestBody: {$ref: '#/components/requestBodies/ServiceCategory'}
+      responses:
+        '201': {description: Раздел создан, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceCategory'}}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /service-categories/{id}:
+    patch:
+      tags: [Catalog]
+      security: [{bearerAuth: []}]
+      summary: Изменить название и описание раздела (администратор)
+      parameters: [{$ref: '#/components/parameters/id'}]
+      requestBody: {$ref: '#/components/requestBodies/ServiceCategory'}
+      responses:
+        '200': {description: Раздел обновлён, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceCategory'}}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
   /services:
     get:
       tags: [Catalog]
@@ -121,6 +197,7 @@ paths:
       tags: [Catalog]
       security: [{bearerAuth: []}]
       summary: Изменить услугу (администратор)
+      description: name, description, price и durationMinutes передаются целиком. Отсутствие categoryId сохраняет текущий раздел, явный null снимает его, положительный ID меняет раздел.
       parameters: [{$ref: '#/components/parameters/id'}]
       requestBody: {$ref: '#/components/requestBodies/Service'}
       responses:
@@ -148,11 +225,23 @@ paths:
       tags: [Booking]
       security: [{bearerAuth: []}]
       summary: Свои записи (клиент) или все записи (мастер, администратор)
+      description: Постраничный массив; по умолчанию limit=200 и offset=0. Сортировка startsAt DESC, id DESC. Продолжение указано в заголовках X-Has-More и X-Next-Offset.
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [created, confirmed, cancelled]}}
         - {name: date, in: query, schema: {type: string, format: date}}
+        - {$ref: '#/components/parameters/pageLimit'}
+        - {$ref: '#/components/parameters/pageOffset'}
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}}}}
+        '200':
+          description: Страница записей; пустая страница возвращает массив []. Общего количества нет.
+          headers:
+            X-Page-Limit: {$ref: '#/components/headers/PageLimit'}
+            X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
+            X-Has-More: {$ref: '#/components/headers/HasMore'}
+            X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}}}
+        '400': {description: Неверный фильтр или invalid_pagination}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
     post:
       tags: [Booking]
       security: [{bearerAuth: []}]
@@ -161,6 +250,23 @@ paths:
       responses:
         '201': {description: Запись создана, content: {application/json: {schema: {$ref: '#/components/schemas/Appointment'}}}}
         '409': {$ref: '#/components/responses/Conflict'}
+  /appointments/{id}/availability:
+    get:
+      tags: [Booking]
+      security: [{bearerAuth: []}]
+      summary: Свободные слоты для переноса своей записи (клиент)
+      description: Использует сохранённую длительность записи и исключает её собственный интервал из занятых. Работает после изменения длительности или отключения услуги в каталоге. Условия переноса и пересечения проверяются повторно при POST reschedule.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+        - {name: date, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200': {description: Доступные пары времени и поста, content: {application/json: {schema: {$ref: '#/components/schemas/Availability'}}}}
+        '400': {description: Неверная дата или ID}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: not_reschedulable — запись отменена/началась или заказ вышел из created}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
   /appointments/{id}/reschedule:
     post:
       tags: [Booking]
@@ -204,13 +310,25 @@ paths:
       tags: [Orders]
       security: [{bearerAuth: []}]
       summary: Заказы с учётом роли и фильтров
+      description: Постраничный массив; по умолчанию limit=100 и offset=0. Сортировка createdAt DESC, id DESC. Каждый заказ включает позиции, вложения и суммы.
       parameters:
         - {name: status, in: query, schema: {type: string, enum: [created, in_progress, completed, cancelled]}}
         - {name: date, in: query, schema: {type: string, format: date}}
         - {name: q, in: query, schema: {type: string}}
         - {name: mechanicId, in: query, schema: {type: integer, format: int64}}
+        - {$ref: '#/components/parameters/pageLimit'}
+        - {$ref: '#/components/parameters/pageOffset'}
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Order'}}}}}
+        '200':
+          description: Страница заказов; пустая страница возвращает массив []. Общего количества нет.
+          headers:
+            X-Page-Limit: {$ref: '#/components/headers/PageLimit'}
+            X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
+            X-Has-More: {$ref: '#/components/headers/HasMore'}
+            X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
+          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Order'}}}}
+        '400': {description: Неверный фильтр или invalid_pagination}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
     post:
       tags: [Orders]
       security: [{bearerAuth: []}]
@@ -341,6 +459,8 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   parameters:
+    pageLimit: {name: limit, in: query, description: Размер страницы; 200 по умолчанию для записей и 100 для заказов, schema: {type: integer, minimum: 1, maximum: 200}}
+    pageOffset: {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0, maximum: 2147483647, default: 0}}
     id: {name: id, in: path, required: true, schema: {type: integer, format: int64}}
     workId: {name: workId, in: path, required: true, schema: {type: integer, format: int64}}
     attachmentId: {name: attachmentId, in: path, required: true, schema: {type: integer, format: int64}}
@@ -356,7 +476,7 @@ components:
               name: {type: string, minLength: 2, maxLength: 100}
               email: {type: string, format: email}
               phone: {type: string}
-              password: {type: string, minLength: 8}
+              password: {type: string, minLength: 8, maxLength: 72, description: Минимум 8 кодовых точек Unicode и максимум 72 байта UTF-8 из-за bcrypt. Не обрезается и не очищается от пробелов.}
               role: {type: string, enum: [master, mechanic, admin], description: Только при создании сотрудника}
     Vehicle:
       required: true
@@ -370,6 +490,16 @@ components:
               model: {type: string, minLength: 1, maxLength: 50}
               year: {type: integer, minimum: 1900}
               licensePlate: {type: string, minLength: 5, maxLength: 20}
+    ServiceCategory:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: {type: string, minLength: 2, maxLength: 80}
+              description: {type: string, maxLength: 500}
     Service:
       required: true
       content:
@@ -383,6 +513,7 @@ components:
               price: {$ref: '#/components/schemas/Money'}
               durationMinutes: {type: integer, minimum: 1, maximum: 540}
               isAvailable: {type: boolean}
+              categoryId: {type: integer, format: int64, nullable: true, minimum: 1, description: 'При POST отсутствие или null означает без раздела; при PATCH отсутствие сохраняет раздел, null снимает его.'}
     Booking:
       required: true
       content:
@@ -417,13 +548,26 @@ components:
             required: [status]
             properties:
               status: {type: string}
+  headers:
+    PageLimit: {description: Применённый размер страницы, schema: {type: integer, minimum: 1, maximum: 200}}
+    PageOffset: {description: Применённое смещение, schema: {type: integer, minimum: 0}}
+    HasMore: {description: Есть ли следующая страница, schema: {type: boolean}}
+    NextOffset: {description: Смещение продолжения; отсутствует на последней странице, schema: {type: integer, minimum: 1}}
   responses:
+    DatabaseUnavailable: {description: Сбой БД при проверке токена; code database_unavailable. Сеанс следует сохранить и повторить запрос позже., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Unauthorized: {description: Необходим действительный JWT, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Forbidden: {description: Недостаточно прав, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     NotFound: {description: Не найдено, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Conflict: {description: Конфликт данных или состояния, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Invalid: {description: Ошибка проверки данных, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
   schemas:
+    Availability:
+      type: object
+      required: [date, serviceId, slots]
+      properties:
+        date: {type: string, format: date}
+        serviceId: {type: integer, format: int64}
+        slots: {type: array, items: {$ref: '#/components/schemas/Slot'}}
     Money: {type: number, multipleOf: 0.01, minimum: 0, description: Рубли с точностью до копейки}
     Error:
       type: object
@@ -449,6 +593,7 @@ components:
         model: {type: string}
         year: {type: integer}
         licensePlate: {type: string}
+        photoVersion: {type: string, nullable: true, description: 'Версия фото; null означает отсутствие фото. Сам файл получается через защищённый GET /vehicles/{id}/photo.'}
     Service:
       type: object
       properties:
@@ -458,6 +603,14 @@ components:
         price: {$ref: '#/components/schemas/Money'}
         durationMinutes: {type: integer}
         isAvailable: {type: boolean}
+        categoryId: {type: integer, format: int64, nullable: true}
+        categoryName: {type: string, example: Диагностика}
+    ServiceCategory:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        description: {type: string}
     Slot:
       type: object
       properties:

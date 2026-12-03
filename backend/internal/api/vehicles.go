@@ -10,11 +10,12 @@ import (
 )
 
 type vehicleRecord struct {
-	ID           int64  `json:"id"`
-	Brand        string `json:"brand"`
-	Model        string `json:"model"`
-	Year         int    `json:"year"`
-	LicensePlate string `json:"licensePlate"`
+	ID           int64   `json:"id"`
+	Brand        string  `json:"brand"`
+	Model        string  `json:"model"`
+	Year         int     `json:"year"`
+	LicensePlate string  `json:"licensePlate"`
+	PhotoVersion *string `json:"photoVersion"`
 }
 type vehicleInput struct {
 	Brand        string `json:"brand"`
@@ -31,7 +32,7 @@ func (s *Server) vehicles(c *gin.Context) {
 	if !require(c, "client") {
 		return
 	}
-	rows, err := s.DB.Query(c.Request.Context(), "SELECT id,brand,model,year,license_plate FROM vehicles WHERE owner_id=$1 ORDER BY id", userID(c))
+	rows, err := s.DB.Query(c.Request.Context(), "SELECT id,brand,model,year,license_plate,photo_version FROM vehicles WHERE owner_id=$1 ORDER BY id", userID(c))
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -40,7 +41,7 @@ func (s *Server) vehicles(c *gin.Context) {
 	items := []vehicleRecord{}
 	for rows.Next() {
 		var v vehicleRecord
-		if err := rows.Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate); err != nil {
+		if err := rows.Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate, &v.PhotoVersion); err != nil {
 			dbFail(c, err)
 			return
 		}
@@ -62,13 +63,15 @@ func (s *Server) createVehicle(c *gin.Context) {
 		badJSON(c, err)
 		return
 	}
+	in.Brand = normalizeVehicleName(in.Brand, false)
+	in.Model = normalizeVehicleName(in.Model, true)
 	if !vehicleValid(in) {
 		fail(c, 422, "validation_error", "Invalid vehicle data")
 		return
 	}
 	var v vehicleRecord
 	err := s.DB.QueryRow(c.Request.Context(), `INSERT INTO vehicles(owner_id,brand,model,year,license_plate) VALUES($1,$2,$3,$4,$5)
-		RETURNING id,brand,model,year,license_plate`, userID(c), strings.TrimSpace(in.Brand), strings.TrimSpace(in.Model), in.Year, strings.TrimSpace(in.LicensePlate)).Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate)
+		RETURNING id,brand,model,year,license_plate,photo_version`, userID(c), strings.TrimSpace(in.Brand), strings.TrimSpace(in.Model), in.Year, strings.TrimSpace(in.LicensePlate)).Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate, &v.PhotoVersion)
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -89,13 +92,15 @@ func (s *Server) updateVehicle(c *gin.Context) {
 		badJSON(c, err)
 		return
 	}
+	in.Brand = normalizeVehicleName(in.Brand, false)
+	in.Model = normalizeVehicleName(in.Model, true)
 	if !vehicleValid(in) {
 		fail(c, 422, "validation_error", "Invalid vehicle data")
 		return
 	}
 	var v vehicleRecord
 	err := s.DB.QueryRow(c.Request.Context(), `UPDATE vehicles SET brand=$3,model=$4,year=$5,license_plate=$6 WHERE id=$1 AND owner_id=$2
-		RETURNING id,brand,model,year,license_plate`, id, userID(c), strings.TrimSpace(in.Brand), strings.TrimSpace(in.Model), in.Year, strings.TrimSpace(in.LicensePlate)).Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate)
+		RETURNING id,brand,model,year,license_plate,photo_version`, id, userID(c), strings.TrimSpace(in.Brand), strings.TrimSpace(in.Model), in.Year, strings.TrimSpace(in.LicensePlate)).Scan(&v.ID, &v.Brand, &v.Model, &v.Year, &v.LicensePlate, &v.PhotoVersion)
 	if err == pgx.ErrNoRows {
 		fail(c, 404, "not_found", "Vehicle not found")
 		return

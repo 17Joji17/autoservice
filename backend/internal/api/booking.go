@@ -55,8 +55,8 @@ func validStart(start time.Time, duration int, now time.Time) bool {
 func (s *Server) availability(c *gin.Context) {
 	date := c.Query("date")
 	serviceID, err := strconv.ParseInt(c.Query("serviceId"), 10, 64)
-	day, dateErr := time.ParseInLocation("2006-01-02", date, s.Location)
-	if err != nil || serviceID <= 0 || dateErr != nil || day.Format("2006-01-02") != date {
+	_, dateErr := time.ParseInLocation("2006-01-02", date, s.Location)
+	if err != nil || serviceID <= 0 || dateErr != nil {
 		fail(c, 400, "invalid_request", "Valid date and serviceId required")
 		return
 	}
@@ -70,9 +70,48 @@ func (s *Server) availability(c *gin.Context) {
 		dbFail(c, err)
 		return
 	}
+	s.writeAvailability(c, date, serviceID, duration, 0)
+}
+
+func (s *Server) rescheduleAvailability(c *gin.Context) {
+	if !require(c, "client") {
+		return
+	}
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	var serviceID int64
+	var duration int
+	var allowed bool
+	err := s.DB.QueryRow(c.Request.Context(), `SELECT a.service_id,a.duration_minutes,
+		a.status<>'cancelled' AND a.starts_at>now() AND NOT EXISTS(
+			SELECT 1 FROM orders o WHERE o.appointment_id=a.id AND o.status<>'created')
+		FROM appointments a WHERE a.id=$1 AND a.client_id=$2`, id, userID(c)).Scan(&serviceID, &duration, &allowed)
+	if err == pgx.ErrNoRows {
+		fail(c, 404, "not_found", "Appointment not found")
+		return
+	}
+	if err != nil {
+		dbFail(c, err)
+		return
+	}
+	if !allowed {
+		fail(c, 409, "not_reschedulable", "Appointment cannot be rescheduled")
+		return
+	}
+	s.writeAvailability(c, c.Query("date"), serviceID, duration, id)
+}
+
+func (s *Server) writeAvailability(c *gin.Context, date string, serviceID int64, duration int, excludeID int64) {
+	day, err := time.ParseInLocation("2006-01-02", date, s.Location)
+	if err != nil || day.Format("2006-01-02") != date {
+		fail(c, 400, "invalid_request", "Valid date required")
+		return
+	}
 	rows, err := s.DB.Query(c.Request.Context(), `SELECT b.id,a.starts_at,a.ends_at FROM service_bays b
-		LEFT JOIN appointments a ON a.service_bay_id=b.id AND a.status<>'cancelled' AND a.starts_at < $2 AND a.ends_at > $1
-		WHERE b.is_active ORDER BY b.id`, day, day.AddDate(0, 0, 1))
+		LEFT JOIN appointments a ON a.service_bay_id=b.id AND a.status<>'cancelled' AND a.id<>$3 AND a.starts_at < $2 AND a.ends_at > $1
+		WHERE b.is_active ORDER BY b.id`, day, day.AddDate(0, 0, 1), excludeID)
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -203,6 +242,10 @@ func (s *Server) appointments(c *gin.Context) {
 	if !require(c, "client", "master", "admin") {
 		return
 	}
+	page, ok := readPagination(c, 200)
+	if !ok {
+		return
+	}
 	status := c.Query("status")
 	date := c.Query("date")
 	if status != "" && status != "created" && status != "confirmed" && status != "cancelled" {
@@ -219,12 +262,12 @@ func (s *Server) appointments(c *gin.Context) {
 		a.service_id,a.service_name,a.service_bay_id,a.starts_at,a.ends_at,a.problem_description,a.status
 		FROM appointments a JOIN users u ON u.id=a.client_id JOIN vehicles v ON v.id=a.vehicle_id
 		WHERE ($1::bigint=0 OR a.client_id=$1) AND ($2='' OR a.status=$2) AND ($3='' OR (a.starts_at AT TIME ZONE 'Europe/Moscow')::date=NULLIF($3,'')::date)
-		ORDER BY a.starts_at DESC LIMIT 200`, func() int64 {
+		ORDER BY a.starts_at DESC,a.id DESC LIMIT $4 OFFSET $5`, func() int64 {
 		if role(c) == "client" {
 			return userID(c)
 		}
 		return 0
-	}(), status, date)
+	}(), status, date, page.Limit+1, page.Offset)
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -244,6 +287,10 @@ func (s *Server) appointments(c *gin.Context) {
 	if rows.Err() != nil {
 		dbFail(c, rows.Err())
 		return
+	}
+	page.writeHeaders(c, len(items))
+	if len(items) > page.Limit {
+		items = items[:page.Limit]
 	}
 	c.JSON(200, items)
 }

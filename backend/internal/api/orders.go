@@ -80,90 +80,15 @@ func (s *Server) canReadOrder(c *gin.Context, orderID int64) bool {
 }
 
 func (s *Server) loadOrder(c *gin.Context, id int64) (orderRecord, error) {
-	var out orderRecord
-	err := s.DB.QueryRow(c.Request.Context(), `SELECT o.id,o.appointment_id,a.client_id,u.name,u.email,u.phone,a.vehicle_id,
-		v.brand||' '||v.model,v.license_plate,a.service_name,a.problem_description,a.starts_at,o.status,o.created_at
-		FROM orders o JOIN appointments a ON a.id=o.appointment_id JOIN users u ON u.id=a.client_id
-		JOIN vehicles v ON v.id=a.vehicle_id WHERE o.id=$1`, id).
-		Scan(&out.ID, &out.AppointmentID, &out.ClientID, &out.ClientName, &out.ClientEmail, &out.ClientPhone, &out.VehicleID, &out.VehicleName, &out.LicensePlate, &out.ServiceName, &out.ProblemDescription, &out.AppointmentAt, &out.Status, &out.CreatedAt)
+	out, err := scanOrder(s.DB.QueryRow(c.Request.Context(), orderSelect+" WHERE o.id=$1", id))
 	if err != nil {
 		return out, err
 	}
-	out.Works = []workRecord{}
-	out.Parts = []partRecord{}
-	out.Attachments = []attachmentRecord{}
-	rows, err := s.DB.Query(c.Request.Context(), "SELECT id,name,quantity,unit_price_cents,mechanic_id,status,is_base_service FROM order_jobs WHERE order_id=$1 ORDER BY id", id)
-	if err != nil {
+	items := []orderRecord{out}
+	if err = s.loadOrderLines(c, items); err != nil {
 		return out, err
 	}
-	for rows.Next() {
-		var w workRecord
-		var cents int64
-		err = rows.Scan(&w.ID, &w.Name, &w.Quantity, &cents, &w.MechanicID, &w.Status, &w.IsBaseService)
-		if err != nil {
-			break
-		}
-		w.UnitPrice = core.Money(cents)
-		out.Works = append(out.Works, w)
-	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
-	if err != nil {
-		return out, err
-	}
-	rows, err = s.DB.Query(c.Request.Context(), "SELECT id,name,quantity,unit_price_cents FROM order_parts WHERE order_id=$1 ORDER BY id", id)
-	if err != nil {
-		return out, err
-	}
-	for rows.Next() {
-		var p partRecord
-		var cents int64
-		err = rows.Scan(&p.ID, &p.Name, &p.Quantity, &cents)
-		if err != nil {
-			break
-		}
-		p.UnitPrice = core.Money(cents)
-		out.Parts = append(out.Parts, p)
-	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
-	if err != nil {
-		return out, err
-	}
-	rows, err = s.DB.Query(c.Request.Context(), "SELECT id,name,mime_type,size_bytes,uploaded_at FROM order_attachments WHERE order_id=$1 ORDER BY id", id)
-	if err != nil {
-		return out, err
-	}
-	for rows.Next() {
-		var a attachmentRecord
-		err = rows.Scan(&a.ID, &a.Name, &a.MimeType, &a.Size, &a.UploadedAt)
-		if err != nil {
-			break
-		}
-		out.Attachments = append(out.Attachments, a)
-	}
-	if err == nil {
-		err = rows.Err()
-	}
-	rows.Close()
-	if err != nil {
-		return out, err
-	}
-	works := make([]core.Line, 0, len(out.Works))
-	for _, w := range out.Works {
-		works = append(works, core.Line{Quantity: w.Quantity, UnitPrice: w.UnitPrice})
-	}
-	parts := make([]core.Line, 0, len(out.Parts))
-	for _, p := range out.Parts {
-		parts = append(parts, core.Line{Quantity: p.Quantity, UnitPrice: p.UnitPrice})
-	}
-	out.WorksTotal, out.PartsTotal, out.ActualTotal = core.Price(works, parts)
-	out.PreliminaryTotal = out.WorksTotal
-	return out, nil
+	return items[0], nil
 }
 
 func (s *Server) order(c *gin.Context) {
@@ -184,6 +109,10 @@ func (s *Server) order(c *gin.Context) {
 
 func (s *Server) orders(c *gin.Context) {
 	if !require(c, "client", "master", "mechanic", "admin") {
+		return
+	}
+	page, ok := readPagination(c, 100)
+	if !ok {
 		return
 	}
 	status := c.Query("status")
@@ -211,24 +140,24 @@ func (s *Server) orders(c *gin.Context) {
 	if role(c) == "client" || role(c) == "mechanic" {
 		mechanicID = 0
 	}
-	rows, err := s.DB.Query(c.Request.Context(), `SELECT o.id FROM orders o
-		JOIN appointments a ON a.id=o.appointment_id JOIN users u ON u.id=a.client_id JOIN vehicles v ON v.id=a.vehicle_id
+	rows, err := s.DB.Query(c.Request.Context(), orderSelect+`
 		WHERE ($1='master' OR $1='admin' OR ($1='client' AND a.client_id=$2) OR ($1='mechanic' AND EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id=$2)))
 		AND ($3='' OR o.status=$3) AND ($4='' OR (a.starts_at AT TIME ZONE 'Europe/Moscow')::date=NULLIF($4,'')::date)
 		AND ($5='' OR cast(o.id as text) ILIKE '%'||$5||'%' OR u.name ILIKE '%'||$5||'%' OR u.email ILIKE '%'||$5||'%' OR u.phone ILIKE '%'||$5||'%' OR v.license_plate ILIKE '%'||$5||'%' OR v.brand ILIKE '%'||$5||'%' OR v.model ILIKE '%'||$5||'%')
 		AND ($6::bigint=0 OR EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id=$6))
-		ORDER BY o.created_at DESC LIMIT 100`, role(c), userID(c), status, date, search, mechanicID)
+		ORDER BY o.created_at DESC,o.id DESC LIMIT $7 OFFSET $8`, role(c), userID(c), status, date, search, mechanicID, page.Limit+1, page.Offset)
 	if err != nil {
 		dbFail(c, err)
 		return
 	}
-	ids := []int64{}
+	items := []orderRecord{}
 	for rows.Next() {
-		var id int64
-		if err = rows.Scan(&id); err != nil {
+		item, scanErr := scanOrder(rows)
+		if scanErr != nil {
+			err = scanErr
 			break
 		}
-		ids = append(ids, id)
+		items = append(items, item)
 	}
 	if err == nil {
 		err = rows.Err()
@@ -238,14 +167,13 @@ func (s *Server) orders(c *gin.Context) {
 		dbFail(c, err)
 		return
 	}
-	items := []orderRecord{}
-	for _, id := range ids {
-		item, err := s.loadOrder(c, id)
-		if err != nil {
-			dbFail(c, err)
-			return
-		}
-		items = append(items, item)
+	page.writeHeaders(c, len(items))
+	if len(items) > page.Limit {
+		items = items[:page.Limit]
+	}
+	if err = s.loadOrderLines(c, items); err != nil {
+		dbFail(c, err)
+		return
 	}
 	c.JSON(200, items)
 }

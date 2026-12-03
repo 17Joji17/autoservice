@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,6 +38,7 @@ func (s *Server) Router() *gin.Engine {
 	v1.POST("/auth/register", s.register)
 	v1.POST("/auth/login", s.login)
 	v1.GET("/services", s.services)
+	v1.GET("/service-categories", s.serviceCategories)
 	v1.GET("/availability", s.availability)
 	secured := v1.Group("")
 	secured.Use(s.authenticate)
@@ -45,8 +47,12 @@ func (s *Server) Router() *gin.Engine {
 	secured.GET("/vehicles", s.vehicles)
 	secured.POST("/vehicles", s.createVehicle)
 	secured.PATCH("/vehicles/:id", s.updateVehicle)
+	secured.POST("/vehicles/:id/photo", s.uploadVehiclePhoto)
+	secured.GET("/vehicles/:id/photo", s.vehiclePhoto)
+	secured.DELETE("/vehicles/:id/photo", s.deleteVehiclePhoto)
 	secured.GET("/appointments", s.appointments)
 	secured.POST("/appointments", s.createAppointment)
+	secured.GET("/appointments/:id/availability", s.rescheduleAvailability)
 	secured.POST("/appointments/:id/reschedule", s.rescheduleAppointment)
 	secured.POST("/appointments/:id/cancel", s.cancelAppointment)
 	secured.PATCH("/appointments/:id/status", s.appointmentStatus)
@@ -65,6 +71,8 @@ func (s *Server) Router() *gin.Engine {
 	secured.POST("/staff", s.createStaff)
 	secured.GET("/admin/services", s.allServices)
 	secured.POST("/services", s.createService)
+	secured.POST("/service-categories", s.createServiceCategory)
+	secured.PATCH("/service-categories/:id", s.updateServiceCategory)
 	secured.PATCH("/services/:id", s.updateService)
 	return r
 }
@@ -75,6 +83,7 @@ func (s *Server) cors(c *gin.Context) {
 		c.Header("Vary", "Origin")
 		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		c.Header("Access-Control-Expose-Headers", "X-Page-Limit, X-Page-Offset, X-Has-More, X-Next-Offset")
 	}
 	if c.Request.Method == http.MethodOptions {
 		c.AbortWithStatus(204)
@@ -110,8 +119,13 @@ func (s *Server) authenticate(c *gin.Context) {
 	}
 	var role string
 	err = s.DB.QueryRow(c.Request.Context(), "SELECT role FROM users WHERE id=$1", userID).Scan(&role)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		fail(c, 401, "unauthorized", "User no longer exists")
+		c.Abort()
+		return
+	}
+	if err != nil {
+		fail(c, 503, "database_unavailable", "Database unavailable")
 		c.Abort()
 		return
 	}

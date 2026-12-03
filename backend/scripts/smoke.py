@@ -1,5 +1,6 @@
 """Exercise the running Compose stack: python backend/scripts/smoke.py."""
 
+import base64
 import json
 import os
 import secrets
@@ -24,13 +25,13 @@ def call(method, path, data=None, token=None, content_type="application/json"):
             payload = response.read()
             try:
                 return response.status, json.loads(payload) if payload else None
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 return response.status, payload
     except urllib.error.HTTPError as error:
         payload = error.read()
         try:
             return error.code, json.loads(payload)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             return error.code, payload
 
 
@@ -41,14 +42,52 @@ def expect(method, path, data=None, token=None, status=200, content_type="applic
 
 
 admin = expect("POST", "/auth/login", {"email": "admin@autoservice.local", "password": "admin12345"})["accessToken"]
-service = expect("POST", "/services", {"name": f"Диагностика {SUFFIX}", "description": "Проверка", "price": 2500, "durationMinutes": 60}, admin, 201)
+category = expect("POST", "/service-categories", {"name": f"Раздел {SUFFIX}", "description": "Тестовая группа"}, admin, 201)
+assert any(c["id"] == category["id"] for c in expect("GET", "/service-categories"))
+expect("POST", "/service-categories", {"name": category["name"]}, admin, 409)
+service = expect("POST", "/services", {"name": f"Диагностика {SUFFIX}", "description": "Проверка", "price": 2500, "durationMinutes": 60, "categoryId": category["id"]}, admin, 201)
+assert service["categoryId"] == category["id"] and service["categoryName"] == category["name"]
+renamed_category = expect("PATCH", f"/service-categories/{category['id']}", {"name": f"Диагностика {SUFFIX}", "description": "Обновлено"}, admin)
+assert next(s for s in expect("GET", "/services") if s["id"] == service["id"])["categoryName"] == renamed_category["name"]
 email = f"client-{SUFFIX}@example.com"
 expect("POST", "/auth/register", {"name": "Тест Клиент", "email": email, "phone": "+79991234567", "password": "testpass123"}, status=201)
 client = expect("POST", "/auth/login", {"email": email, "password": "testpass123"})["accessToken"]
+expect("POST", "/service-categories", {"name": "Запрещено"}, client, 403)
+expect("PATCH", f"/service-categories/{category['id']}", {"name": "Запрещено"}, client, 403)
 other_email = f"other-{SUFFIX}@example.com"
 expect("POST", "/auth/register", {"name": "Другой Клиент", "email": other_email, "phone": "+79991234569", "password": "testpass123"}, status=201)
 other_client = expect("POST", "/auth/login", {"email": other_email, "password": "testpass123"})["accessToken"]
-vehicle = expect("POST", "/vehicles", {"brand": "Toyota", "model": "Camry", "year": 2020, "licensePlate": "A123BC78"}, client, 201)
+vehicle = expect("POST", "/vehicles", {"brand": "toyota", "model": "camry", "year": 2020, "licensePlate": "A123BC78"}, client, 201)
+assert vehicle["brand"] == "Toyota" and vehicle["model"] == "Camry" and vehicle["year"] == 2020
+assert vehicle["photoVersion"] is None
+photo_path = f"/vehicles/{vehicle['id']}/photo"
+expect("GET", photo_path, token=client, status=404)
+car_photo = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCuoAAAAASUVORK5CYII=")
+photo_boundary = "autoservice-photo-" + SUFFIX
+photo_content_type = f"multipart/form-data; boundary={photo_boundary}"
+
+
+def photo_form(data):
+    return (f'--{photo_boundary}\r\nContent-Disposition: form-data; name="file"; filename="car.png"\r\nContent-Type: image/png\r\n\r\n'.encode() + data + f"\r\n--{photo_boundary}--\r\n".encode())
+
+
+photo_vehicle = expect("POST", photo_path, photo_form(car_photo), client, content_type=photo_content_type)
+assert photo_vehicle["photoVersion"]
+assert expect("GET", photo_path, token=client) == car_photo
+expect("GET", photo_path, status=401)
+expect("GET", photo_path, token=other_client, status=404)
+expect("GET", photo_path, token=admin, status=403)
+expect("POST", photo_path, photo_form(car_photo), other_client, 404, photo_content_type)
+expect("DELETE", photo_path, token=other_client, status=404)
+expect("POST", photo_path, photo_form(b"%PDF-1.4"), client, 422, photo_content_type)
+assert next(v for v in expect("GET", "/vehicles", token=client) if v["id"] == vehicle["id"])["photoVersion"] == photo_vehicle["photoVersion"]
+replacement = expect("POST", photo_path, photo_form(car_photo), client, content_type=photo_content_type)
+assert replacement["photoVersion"] != photo_vehicle["photoVersion"]
+updated_vehicle = expect("PATCH", f"/vehicles/{vehicle['id']}", {"brand": " TOYOTA ", "model": " CAMRY ", "year": 2020, "licensePlate": "A123BC78"}, client)
+assert updated_vehicle["brand"] == "Toyota" and updated_vehicle["model"] == "Camry"
+assert updated_vehicle["photoVersion"] == replacement["photoVersion"]
+assert expect("DELETE", photo_path, token=client)["photoVersion"] is None
+expect("GET", photo_path, token=client, status=404)
 date = (datetime.now(timezone(timedelta(hours=3))) + timedelta(days=1)).date().isoformat()
 slots = expect("GET", f"/availability?date={date}&serviceId={service['id']}")["slots"]
 assert slots, "No free slots"
@@ -116,4 +155,4 @@ cancel_order = expect("POST", "/orders", {"appointmentId": cancel_appointment["i
 expect("POST", f"/appointments/{cancel_appointment['id']}/cancel", token=client)
 assert expect("GET", f"/orders/{cancel_order['id']}", token=admin)["status"] == "cancelled"
 
-print("smoke passed: auth, roles, concurrent booking, cancellation, orders, pricing, S3 attachments, transitions")
+print("smoke passed: auth, roles, service categories, vehicle names/photos, concurrent booking, cancellation, orders, pricing, S3 attachments, transitions")

@@ -37,7 +37,7 @@ func validAccount(in accountInput) bool {
 	in.Email = strings.TrimSpace(in.Email)
 	address, err := mail.ParseAddress(in.Email)
 	digits := regexp.MustCompile(`\D`).ReplaceAllString(in.Phone, "")
-	return len([]rune(in.Name)) >= 2 && len([]rune(in.Name)) <= 100 && err == nil && address.Address == in.Email && len(in.Email) <= 254 && len(in.Password) >= 8 && len([]byte(in.Password)) <= 72 && phonePattern.MatchString(in.Phone) && len(digits) >= 10 && len(digits) <= 15
+	return len([]rune(in.Name)) >= 2 && len([]rune(in.Name)) <= 100 && err == nil && address.Address == in.Email && len(in.Email) <= 254 && len([]rune(in.Password)) >= 8 && len(in.Password) <= 72 && phonePattern.MatchString(in.Phone) && len(digits) >= 10 && len(digits) <= 15
 }
 
 func (s *Server) createUser(c *gin.Context, in accountInput, assignedRole string) {
