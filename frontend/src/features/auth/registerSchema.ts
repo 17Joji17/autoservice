@@ -6,10 +6,11 @@ export const registerSchema = clientSchema
   .extend({
     password: z.string().superRefine((value, context) => {
       const bytes = new TextEncoder().encode(value).length;
-      if (bytes < 8)
+      if ([...value].length < 8)
         context.addIssue({
           code: 'custom',
-          message: 'Пароль слишком короткий. Используйте не менее 8 байт.',
+          message:
+            'Пароль слишком короткий. Используйте не менее 8 символов (кодовых точек Unicode).',
         });
       if (bytes > 72)
         context.addIssue({

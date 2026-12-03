@@ -51,7 +51,7 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
   const selectedSlot = useWatch({ control, name: 'slot' });
   const serviceId = useWatch({ control, name: 'serviceId' });
   const date = useWatch({ control, name: 'date' });
-  const availability = useBookingSlots(date, Number(serviceId));
+  const availability = useBookingSlots(date, { serviceId: Number(serviceId) });
   const busy = pending || isSubmitting;
   const clearSlot = () => resetField('slot');
   const changeSlotQuery = () => {

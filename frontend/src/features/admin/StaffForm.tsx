@@ -78,7 +78,7 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
 
           <Input
             label="Пароль"
-            hint="От 8 до 72 байт. Например, A занимает 1 байт, а Я — 2."
+            hint="Не менее 8 символов (кодовых точек Unicode) и не более 72 байт UTF-8. Например, A занимает 1 байт, а Я — 2."
             type="password"
             autoComplete="new-password"
             disabled={busy}

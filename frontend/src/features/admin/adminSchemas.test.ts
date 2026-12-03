@@ -35,18 +35,25 @@ describe('admin forms', () => {
     expect(staffSchema.safeParse({ ...staff, role: 'client' }).success).toBe(false);
   });
 
-  it('keeps password confirmation and UTF-8 byte validation for staff creation', () => {
-    expect(
-      staffSchema.safeParse({ ...staff, role: 'master', confirmPassword: 'different' }).success,
-    ).toBe(false);
-    const longPassword = 'я'.repeat(37);
+  it.each([
+    ['Иван', false],
+    ['пароль12', true],
+    ['я'.repeat(36), true],
+    ['я'.repeat(37), false],
+  ] as const)('shares the Unicode and UTF-8 limits for staff creation (%s)', (password, valid) => {
     expect(
       staffSchema.safeParse({
         ...staff,
-        role: 'admin',
-        password: longPassword,
-        confirmPassword: longPassword,
+        role: 'mechanic',
+        password,
+        confirmPassword: password,
       }).success,
+    ).toBe(valid);
+  });
+
+  it('keeps password confirmation for staff creation', () => {
+    expect(
+      staffSchema.safeParse({ ...staff, role: 'master', confirmPassword: 'different' }).success,
     ).toBe(false);
   });
 });

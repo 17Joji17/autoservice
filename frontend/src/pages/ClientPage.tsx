@@ -16,9 +16,10 @@ import AppointmentForm from '../features/client/AppointmentForm';
 import ApiListStatus from '../components/ui/ApiListStatus';
 import RescheduleAppointmentForm from '../features/client/RescheduleAppointmentForm';
 import {
+  assertAvailableSlot,
   bookingErrorMessage,
   bookingStatusLabels,
-  slotKey,
+  rescheduleWithAvailabilityCheck,
 } from '../features/client/bookingDetails';
 import { useApiList } from '../hooks/useApiList';
 import { usePendingAction } from '../hooks/usePendingAction';
@@ -28,9 +29,7 @@ import './ClientPage.css';
 
 async function confirmAvailability(slot: BookingSlot, serviceId: number) {
   const { slots } = await bookingApi.getAvailability(slot.date, serviceId);
-  if (!slots.some((candidate) => slotKey(candidate) === slotKey(slot))) {
-    throw new ApiError(409, 'conflict', 'Selected slot is no longer available');
-  }
+  assertAvailableSlot(slot, slots);
 }
 
 const clientTabs = [
@@ -168,10 +167,7 @@ function ClientPage() {
 
     return appointmentAction.run(async () => {
       try {
-        await confirmAvailability(slot, appointment.serviceId);
-        const saved = await withAuth((token) =>
-          bookingApi.rescheduleAppointment(token, appointment.id, slot),
-        );
+        const saved = await rescheduleWithAvailabilityCheck(withAuth, appointment.id, slot);
         storeAppointment(saved);
         setReschedulingAppointmentId(null);
         setAppointmentNotice('Запись успешно перенесена');

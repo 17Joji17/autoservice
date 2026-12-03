@@ -40,6 +40,19 @@ export const bookingApi = {
     const query = new URLSearchParams({ date, serviceId: String(serviceId) });
     return apiRequest<Availability>(`/availability?${query}`, { signal });
   },
+  getRescheduleAvailability: (
+    token: string,
+    appointmentId: number,
+    date: string,
+    signal?: AbortSignal,
+  ) =>
+    apiRequest<Availability>(
+      `/appointments/${appointmentId}/availability?${new URLSearchParams({ date })}`,
+      {
+        token,
+        signal,
+      },
+    ),
   listAppointments: (token: string, signal: AbortSignal) =>
     apiRequest<Booking[]>('/appointments', { token, signal }),
   confirmAppointment: (token: string, id: number) =>
