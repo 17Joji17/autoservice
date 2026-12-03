@@ -1,4 +1,5 @@
 import { useAuth, roleInfo } from '../context/AuthContext';
+import Avatar from '../components/ui/Avatar';
 import Card from '../components/ui/Card';
 import ProfileSection from '../features/auth/ProfileSection';
 
@@ -14,9 +15,7 @@ export default function ProfilePage() {
       </header>
       {user && (
         <Card className="profile-identity">
-          <span className="user-avatar" aria-hidden="true">
-            {Array.from(user.name.trim())[0]}
-          </span>
+          <Avatar name={user.name} size="medium" />
           <div>
             <h2>{user.name}</h2>
             <p>{roleInfo[user.role].label}</p>

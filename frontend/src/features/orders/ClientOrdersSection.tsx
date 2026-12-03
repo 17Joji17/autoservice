@@ -5,7 +5,8 @@ import ApiListStatus from '../../components/ui/ApiListStatus';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import { useAuth } from '../../context/AuthContext';
-import { useApiList } from '../../hooks/useApiList';
+import LoadMore from '../../components/ui/LoadMore';
+import { usePaginatedList } from '../../hooks/usePaginatedList';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import { orderStatusLabels, receptionErrorMessage, workStatusLabels } from './receptionOrders';
 import OrderPricingSummary from './OrderPricingSummary';
@@ -18,11 +19,13 @@ const formatPrice = (price: number) => `${price.toLocaleString('ru-RU')} ₽`;
 function ClientOrdersSection({ historyOnly }: { historyOnly: boolean }) {
   const { user, withAuth } = useAuth();
   const loadOrders = useCallback(
-    (signal: AbortSignal) =>
-      withAuth((token) => ordersApi.list(token, signal, historyOnly ? 'completed' : undefined)),
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) =>
+        ordersApi.list(token, signal, offset, { status: historyOnly ? 'completed' : undefined }),
+      ),
     [withAuth, historyOnly],
   );
-  const orders = useApiList(loadOrders, receptionErrorMessage);
+  const orders = usePaginatedList(loadOrders, receptionErrorMessage);
   const action = usePendingAction();
   const [error, setError] = useState('');
   const moscow = { timeZone: 'Europe/Moscow' };
@@ -35,7 +38,8 @@ function ClientOrdersSection({ historyOnly }: { historyOnly: boolean }) {
       setError('');
       try {
         const updated = await withAuth((token) => ordersApi.get(token, id));
-        orders.setItems((items) => items.map((item) => (item.id === id ? updated : item)));
+        if (historyOnly && updated.status !== 'completed') orders.retry();
+        else orders.replaceItem(updated);
       } catch (reason) {
         setError(receptionErrorMessage(reason));
         if (reason instanceof ApiError && [403, 404].includes(reason.status)) orders.retry();
@@ -201,6 +205,7 @@ function ClientOrdersSection({ historyOnly }: { historyOnly: boolean }) {
           })}
         </div>
       )}
+      <LoadMore {...orders} disabled={action.pending} />
     </section>
   );
 }

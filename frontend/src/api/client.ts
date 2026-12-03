@@ -25,6 +25,12 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+export type ApiResponse<T> = { data: T; headers: Headers };
+
+export function apiRequest<T>(
+  path: string,
+  options: RequestOptions & { responseType: 'json-with-headers' },
+): Promise<ApiResponse<T>>;
 export function apiRequest(
   path: string,
   options: RequestOptions & { responseType: 'blob' },
@@ -38,8 +44,8 @@ export async function apiRequest<T>(
     token,
     signal,
     responseType,
-  }: RequestOptions & { responseType?: 'blob' } = {},
-): Promise<T | Blob> {
+  }: RequestOptions & { responseType?: 'blob' | 'json-with-headers' } = {},
+): Promise<T | Blob | ApiResponse<T>> {
   const formData = body instanceof FormData ? body : undefined;
   const headers = new Headers({ Accept: responseType === 'blob' ? '*/*' : 'application/json' });
   if (body && !formData) headers.set('Content-Type', 'application/json');
@@ -72,10 +78,10 @@ export async function apiRequest<T>(
     );
   }
 
-  if (response.status === 204) return undefined as T;
-
   try {
-    return responseType === 'blob' ? await response.blob() : await response.json();
+    if (responseType === 'blob') return await response.blob();
+    const data: T = response.status === 204 ? undefined : await response.json();
+    return responseType === 'json-with-headers' ? { data, headers: response.headers } : data;
   } catch {
     throw new ApiError(response.status, 'invalid_response', 'Сервер вернул некорректный ответ.');
   }

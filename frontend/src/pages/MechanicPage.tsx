@@ -11,7 +11,8 @@ import OrderAttachmentList from '../features/orders/OrderAttachmentList';
 import OrderPricingSummary from '../features/orders/OrderPricingSummary';
 import { assignedWorkOrders, nextWorkStatus } from '../features/orders/mechanicOrders';
 import { orderStatusLabels, workStatusLabels } from '../features/orders/receptionOrders';
-import { useApiList } from '../hooks/useApiList';
+import LoadMore from '../components/ui/LoadMore';
+import { usePaginatedList } from '../hooks/usePaginatedList';
 import { usePendingAction } from '../hooks/usePendingAction';
 
 import './MechanicPage.css';
@@ -32,20 +33,21 @@ function mechanicErrorMessage(error: unknown) {
 
 function MechanicPage() {
   const { user, withAuth } = useAuth();
-  const loadOrders = useCallback(
-    (signal: AbortSignal) => withAuth((token) => ordersApi.list(token, signal)),
-    [withAuth],
-  );
-  const orderList = useApiList(loadOrders, mechanicErrorMessage);
-  const action = usePendingAction();
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('');
+  const loadOrders = useCallback(
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) =>
+        ordersApi.list(token, signal, offset, { status: statusFilter || undefined }),
+      ),
+    [withAuth, statusFilter],
+  );
+  const orderList = usePaginatedList(loadOrders, mechanicErrorMessage);
+  const action = usePendingAction();
   const [feedback, setFeedback] = useState<{ id: number; message: string; error?: boolean }>();
 
   const unavailable = orderList.loading || Boolean(orderList.error);
   const assignedOrders = assignedWorkOrders(orderList.items, user?.id);
-  const filteredOrders = assignedOrders.filter(
-    ({ order }) => !statusFilter || order.status === statusFilter,
-  );
+  const filteredOrders = assignedOrders;
   const totalAssignedWorks = assignedOrders.reduce(
     (sum, { assignedWorks }) => sum + assignedWorks.length,
     0,
@@ -58,18 +60,22 @@ function MechanicPage() {
   ).length;
 
   function storeOrder(order: ApiOrder) {
-    orderList.setItems((orders) => orders.map((item) => (item.id === order.id ? order : item)));
+    if (statusFilter && statusFilter !== order.status) orderList.retry();
+    else orderList.replaceItem(order);
   }
 
   function runOrderRequest(
     id: number,
     request: (token: string) => Promise<ApiOrder>,
     message: string,
+    refreshList = false,
   ) {
     return action.run(async () => {
       setFeedback(undefined);
       try {
-        storeOrder(await withAuth(request));
+        const updated = await withAuth(request);
+        if (refreshList) orderList.retry();
+        else storeOrder(updated);
         setFeedback({ id, message });
       } catch (error) {
         setFeedback({ id, message: mechanicErrorMessage(error), error: true });
@@ -94,6 +100,7 @@ function MechanicPage() {
       order.id,
       (token) => ordersApi.updateWorkStatus(token, order.id, work.id, next),
       next === 'in_progress' ? 'Работа начата.' : 'Работа завершена.',
+      true,
     );
   }
 
@@ -115,14 +122,14 @@ function MechanicPage() {
 
       <div className="mechanic-summary">
         <Card>
-          <h3>Мои заказы</h3>
+          <h3>Загруженные заказы</h3>
           <div className="mechanic-summary-number">{unavailable ? '—' : assignedOrders.length}</div>
           <p>Заказы с назначенными работами</p>
         </Card>
         <Card>
           <h3>Назначенные работы</h3>
           <div className="mechanic-summary-number">{unavailable ? '—' : totalAssignedWorks}</div>
-          <p>Всего работ</p>
+          <p>В загруженных заказах</p>
         </Card>
         <Card>
           <h3>В работе</h3>
@@ -168,9 +175,9 @@ function MechanicPage() {
               <div className="mechanic-empty">
                 <h3>Заказы не найдены</h3>
                 <p>
-                  {assignedOrders.length === 0
-                    ? 'У вас пока нет назначенных работ.'
-                    : 'Заказы с выбранным статусом отсутствуют.'}
+                  {statusFilter
+                    ? 'Заказы с выбранным статусом отсутствуют.'
+                    : 'У вас пока нет назначенных работ.'}
                 </p>
               </div>
             </Card>
@@ -316,6 +323,7 @@ function MechanicPage() {
             })
           )}
         </div>
+        <LoadMore {...orderList} disabled={action.pending} />
       </section>
     </div>
   );

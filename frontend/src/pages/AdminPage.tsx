@@ -7,13 +7,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
-import { adminCatalogApi } from '../api/adminCatalog';
+import { adminCatalogApi, serviceCategoriesApi, type ServiceCategory } from '../api/adminCatalog';
 import type { ServiceInput } from '../api/adminCatalog';
 import type { CatalogService } from '../api/booking';
 import { ApiError, apiErrorMessage } from '../api/client';
 import ApiListStatus from '../components/ui/ApiListStatus';
 import { useAuth } from '../context/AuthContext';
 import { serviceSchema, type ServiceFormValues } from '../features/admin/adminSchemas';
+import Select from '../components/ui/Select';
+import CategorySection from '../features/admin/CategorySection';
 import StaffSection from '../features/admin/StaffSection';
 import { useApiList } from '../hooks/useApiList';
 import { usePendingAction } from '../hooks/usePendingAction';
@@ -22,12 +24,13 @@ import './AdminPage.css';
 
 type ServiceFormProps = {
   initialService?: CatalogService;
+  categories: ServiceCategory[];
   disabled: boolean;
   onSave: (service: ServiceInput) => Promise<void>;
   onCancel: () => void;
 };
 
-function ServiceForm({ initialService, onSave, onCancel, disabled }: ServiceFormProps) {
+function ServiceForm({ initialService, categories, onSave, onCancel, disabled }: ServiceFormProps) {
   const {
     register,
     handleSubmit,
@@ -43,6 +46,7 @@ function ServiceForm({ initialService, onSave, onCancel, disabled }: ServiceForm
     },
   });
 
+  const [categoryId, setCategoryId] = useState(initialService?.categoryId?.toString() ?? '');
   const busy = disabled || isSubmitting;
 
   function onSubmit(data: ServiceFormValues) {
@@ -52,6 +56,12 @@ function ServiceForm({ initialService, onSave, onCancel, disabled }: ServiceForm
       price: Number(data.price.replace(',', '.')),
       durationMinutes: Number(data.durationMinutes),
       isAvailable: data.isAvailable,
+      categoryId:
+        categoryId === (initialService?.categoryId?.toString() ?? '')
+          ? undefined
+          : categoryId
+            ? Number(categoryId)
+            : null,
     });
   }
 
@@ -137,6 +147,20 @@ function ServiceForm({ initialService, onSave, onCancel, disabled }: ServiceForm
           </div>
         </div>
 
+        <Select
+          label="Раздел каталога"
+          value={categoryId}
+          disabled={busy}
+          onChange={(event) => setCategoryId(event.target.value)}
+        >
+          <option value="">Без раздела</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </Select>
+
         <label className="admin-checkbox">
           <input type="checkbox" disabled={busy} {...register('isAvailable')} />
 
@@ -184,9 +208,11 @@ function AdminPage() {
   );
   const serviceList = useApiList(loadServices, serviceErrorMessage);
   const services = serviceList.items;
+  const categories = useApiList(serviceCategoriesApi.list);
   const action = usePendingAction();
   const unavailable = serviceList.loading || Boolean(serviceList.error);
   const busy = unavailable || action.pending;
+  const categoryUnavailable = categories.loading || Boolean(categories.error);
 
   const [formMode, setFormMode] = useState<'create' | number | null>(null);
 
@@ -322,7 +348,8 @@ function AdminPage() {
           <ServiceForm
             key={formMode}
             initialService={editingService}
-            disabled={busy}
+            categories={categories.items}
+            disabled={busy || categoryUnavailable}
             onSave={handleSaveService}
             onCancel={() => setFormMode(null)}
           />
@@ -365,6 +392,7 @@ function AdminPage() {
                   <TableCell label="Услуга">
                     <strong>{service.name}</strong>
                     <small>{service.description}</small>
+                    <small>{service.categoryName ?? 'Без раздела'}</small>
                   </TableCell>
                   <TableCell label="Цена">{service.price.toLocaleString('ru-RU')} ₽</TableCell>
                   <TableCell label="Длительность">{service.durationMinutes} мин.</TableCell>
@@ -403,6 +431,9 @@ function AdminPage() {
           )}
         </div>
       </section>
+      <div hidden={view !== 'services'}>
+        <CategorySection list={categories} onSaved={serviceList.retry} />
+      </div>
       <div hidden={view !== 'staff'}>
         <StaffSection />
       </div>

@@ -1,3 +1,4 @@
+import { fetchPage } from './pagination';
 import type { OrderAttachment } from './attachments';
 import { apiRequest } from './client';
 
@@ -42,8 +43,12 @@ export type ApiOrder = OrderTotals & {
 };
 
 export const ordersApi = {
-  list: (token: string, signal: AbortSignal, status?: OrderStatus) =>
-    apiRequest<ApiOrder[]>(status ? `/orders?status=${status}` : '/orders', { token, signal }),
+  list: (
+    token: string,
+    signal: AbortSignal,
+    offset: number,
+    filters: { status?: OrderStatus; date?: string; q?: string; mechanicId?: string } = {},
+  ) => fetchPage<ApiOrder>('/orders', token, signal, offset, filters),
   get: (token: string, id: number) => apiRequest<ApiOrder>(`/orders/${id}`, { token }),
   create: (token: string, appointmentId: number) =>
     apiRequest<ApiOrder>('/orders', { method: 'POST', token, body: { appointmentId } }),

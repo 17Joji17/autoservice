@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
+import type { Slot } from '../../api/booking';
 import Button from '../../components/ui/Button';
 import { slotKey } from './bookingDetails';
 import type { useBookingSlots } from './useBookingSlots';
@@ -20,25 +21,52 @@ export default function BookingSlotSelect({
 }: BookingSlotSelectProps) {
   const id = useId();
   const { slots, ready, loading, error: loadError, refresh } = availability;
+  const slotsByBay = new Map<number, Slot[]>();
+  for (const slot of slots) {
+    const baySlots = slotsByBay.get(slot.bayId) ?? [];
+    baySlots.push(slot);
+    slotsByBay.set(slot.bayId, baySlots);
+  }
+  const bays = [...slotsByBay.entries()].sort(([a], [b]) => a - b);
 
   return (
-    <div className="appointment-form-field">
-      <label htmlFor={id}>Свободное время (Москва)</label>
-      <select
-        id={id}
-        className="appointment-select"
-        disabled={disabled || slots.length === 0}
-        {...field}
-      >
-        <option value="">Выберите время и пост</option>
-        {slots.map((slot) => (
-          <option key={slotKey(slot)} value={slotKey(slot)}>
-            {slot.time} — пост №{slot.bayId}
-          </option>
-        ))}
-      </select>
+    <fieldset
+      className="booking-choice booking-choice--slots"
+      disabled={disabled}
+      aria-describedby={error ? id : undefined}
+    >
+      <legend>Свободное время (Москва)</legend>
+      {bays.length > 0 && (
+        <div className="booking-bays">
+          {bays.map(([bayId, baySlots]) => {
+            const bayHeading = `${id}-bay-${bayId}`;
+            return (
+              <section key={bayId} className="booking-bay" aria-labelledby={bayHeading}>
+                <h4 id={bayHeading}>Пост №{bayId}</h4>
+                <div className="booking-choice-grid">
+                  {baySlots
+                    .sort((a, b) => a.time.localeCompare(b.time))
+                    .map((slot) => (
+                      <label key={slotKey(slot)} className="booking-option booking-slot-option">
+                        <input
+                          type="radio"
+                          value={slotKey(slot)}
+                          {...field}
+                          aria-invalid={Boolean(error)}
+                          aria-describedby={bayHeading}
+                        />
+                        <strong>{slot.time}</strong>
+                      </label>
+                    ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {!loading && !ready && !loadError && <p>Выберите дату, чтобы увидеть свободное время.</p>}
       {error && (
-        <span className="appointment-field-error" role="alert">
+        <span className="appointment-field-error" id={id} role="alert">
           {error}
         </span>
       )}
@@ -56,6 +84,6 @@ export default function BookingSlotSelect({
           </Button>
         </>
       )}
-    </div>
+    </fieldset>
   );
 }

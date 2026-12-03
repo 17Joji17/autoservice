@@ -36,7 +36,7 @@ export default function RescheduleAppointmentForm({
   });
 
   const date = useWatch({ control, name: 'date' });
-  const availability = useBookingSlots(date, appointment.serviceId);
+  const availability = useBookingSlots(date, { appointmentId: appointment.id });
   const busy = pending || isSubmitting;
   const clearSlot = () => resetField('slot');
   const changeSlotQuery = () => {

@@ -23,6 +23,8 @@ import {
   orderStatusLabels,
   receptionErrorMessage,
 } from '../features/orders/receptionOrders';
+import LoadMore from '../components/ui/LoadMore';
+import { usePaginatedList } from '../hooks/usePaginatedList';
 import { useApiList } from '../hooks/useApiList';
 import { usePendingAction } from '../hooks/usePendingAction';
 
@@ -49,31 +51,8 @@ const receptionTabs = [
 export default function ReceptionPage() {
   const [params, setParams] = useSearchParams();
   const view = params.get('section') === 'orders' ? 'orders' : 'appointments';
-  const [selectedId, setSelectedId] = useState<number>();
+  const [selectedOrder, setSelectedOrder] = useState<ApiOrder>();
   const [appointmentQuery, setAppointmentQuery] = useState('');
-  const { withAuth } = useAuth();
-  const loadAppointments = useCallback(
-    (signal: AbortSignal) => withAuth((token) => bookingApi.listAppointments(token, signal)),
-    [withAuth],
-  );
-  const loadOrders = useCallback(
-    (signal: AbortSignal) => withAuth((token) => ordersApi.list(token, signal)),
-    [withAuth],
-  );
-  const loadMechanics = useCallback(
-    (signal: AbortSignal) => withAuth((token) => staffApi.listMechanics(token, signal)),
-    [withAuth],
-  );
-  const appointmentList = useApiList(loadAppointments, receptionErrorMessage);
-  const orderList = useApiList(loadOrders, receptionErrorMessage);
-  const mechanicList = useApiList(loadMechanics, receptionErrorMessage);
-  const appointments = appointmentList.items;
-  const orders = orderList.items;
-  const selectedOrder = orders.find((order) => order.id === selectedId);
-  const mechanics = mechanicList.items;
-  const ordersByAppointment = new Map(orders.map((order) => [order.appointmentId, order]));
-  const action = usePendingAction();
-
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
   const [appointmentDateFilter, setAppointmentDateFilter] = useState('');
   const [appointmentMechanicFilter, setAppointmentMechanicFilter] = useState('all');
@@ -84,6 +63,58 @@ export default function ReceptionPage() {
   const [feedback, setFeedback] = useState<Feedback>();
   const [appointmentsWithExistingOrder, setAppointmentsWithExistingOrder] = useState<number[]>([]);
 
+  const { withAuth } = useAuth();
+  const appointmentSearch = appointmentQuery.trim().toLocaleLowerCase('ru-RU');
+  const orderSearch = orderSearchQuery.trim().replace(/^заказ\s*№\s*(?=\d)/iu, '');
+  const loadAppointments = useCallback(
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) =>
+        bookingApi.listAppointments(token, signal, offset, {
+          status: statusFilter || undefined,
+          date: appointmentDateFilter,
+        }),
+      ),
+    [withAuth, statusFilter, appointmentDateFilter],
+  );
+  const loadOrders = useCallback(
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) =>
+        ordersApi.list(token, signal, offset, {
+          status: orderStatusFilter || undefined,
+          date: orderDateFilter,
+          q: orderSearch,
+          mechanicId: /^\d+$/.test(orderMechanicFilter) ? orderMechanicFilter : undefined,
+        }),
+      ),
+    [withAuth, orderStatusFilter, orderDateFilter, orderSearch, orderMechanicFilter],
+  );
+  const loadRelatedOrders = useCallback(
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) => ordersApi.list(token, signal, offset)),
+    [withAuth],
+  );
+  const loadMechanics = useCallback(
+    (signal: AbortSignal) => withAuth((token) => staffApi.listMechanics(token, signal)),
+    [withAuth],
+  );
+  const appointmentList = usePaginatedList(
+    loadAppointments,
+    receptionErrorMessage,
+    JSON.stringify([appointmentSearch, appointmentMechanicFilter]),
+  );
+  const orderList = usePaginatedList(loadOrders, receptionErrorMessage);
+  const relatedOrders = usePaginatedList(loadRelatedOrders, receptionErrorMessage);
+  const mechanicList = useApiList(loadMechanics, receptionErrorMessage);
+  const appointments = appointmentList.items;
+  const orders = orderList.items;
+  const mechanics = mechanicList.items;
+  const ordersByAppointment = new Map(
+    [...relatedOrders.items, ...orders].map((order) => [order.appointmentId, order]),
+  );
+  const action = usePendingAction();
+
+  const relatedOrdersIncomplete =
+    relatedOrders.loading || Boolean(relatedOrders.error) || relatedOrders.hasMore;
   const filteredAppointments = appointments.filter(
     (appointment) =>
       (!statusFilter || appointment.status === statusFilter) &&
@@ -92,32 +123,15 @@ export default function ReceptionPage() {
         appointment.clientPhone,
         appointment.vehicleName,
         appointment.licensePlate,
-      ].some((value) =>
-        value
-          .toLocaleLowerCase('ru-RU')
-          .includes(appointmentQuery.trim().toLocaleLowerCase('ru-RU')),
-      ) &&
+      ].some((value) => value.toLocaleLowerCase('ru-RU').includes(appointmentSearch)) &&
       (!appointmentDateFilter || appointment.date === appointmentDateFilter) &&
+      (appointmentMechanicFilter !== 'unassigned' ||
+        ordersByAppointment.has(appointment.id) ||
+        !relatedOrdersIncomplete) &&
       matchesMechanic(ordersByAppointment.get(appointment.id), appointmentMechanicFilter),
   );
 
-  const normalizedOrderSearch = orderSearchQuery.trim().toLocaleLowerCase('ru-RU');
-  const filteredOrders = orders.filter((order) => {
-    if (orderStatusFilter && order.status !== orderStatusFilter) return false;
-    if (orderDateFilter && moscowDate(new Date(order.appointmentAt)) !== orderDateFilter)
-      return false;
-    if (!matchesMechanic(order, orderMechanicFilter)) return false;
-    if (!normalizedOrderSearch) return true;
-
-    return [
-      `Заказ №${order.id}`,
-      order.clientName,
-      order.clientEmail,
-      order.clientPhone,
-      order.vehicleName,
-      order.licensePlate,
-    ].some((value) => value.toLocaleLowerCase('ru-RU').includes(normalizedOrderSearch));
-  });
+  const filteredOrders = orders.filter((order) => matchesMechanic(order, orderMechanicFilter));
 
   const createdCount = appointments.filter(
     (appointment) => appointment.status === 'created',
@@ -130,12 +144,14 @@ export default function ReceptionPage() {
   const mechanicsUnavailable = mechanicList.loading || Boolean(mechanicList.error);
 
   function storeOrder(order: ApiOrder) {
-    orderList.setItems((items) => {
-      if (items.some((item) => item.id === order.id)) {
-        return items.map((item) => (item.id === order.id ? order : item));
-      }
-      return [order, ...items].slice(0, 100);
-    });
+    setSelectedOrder((previous) => (previous?.id === order.id ? order : previous));
+    orderList.replaceItem(order);
+    relatedOrders.replaceItem(order);
+  }
+
+  function reloadOrders() {
+    orderList.retry();
+    relatedOrders.retry();
   }
 
   async function runAction(
@@ -164,10 +180,8 @@ export default function ReceptionPage() {
       'appointment',
       id,
       async () => {
-        const confirmed = await withAuth((token) => bookingApi.confirmAppointment(token, id));
-        appointmentList.setItems((items) =>
-          items.map((item) => (item.id === confirmed.id ? confirmed : item)),
-        );
+        await withAuth((token) => bookingApi.confirmAppointment(token, id));
+        appointmentList.retry();
         return 'Запись подтверждена.';
       },
       (error) => {
@@ -183,17 +197,20 @@ export default function ReceptionPage() {
       appointmentId,
       async () => {
         const order = await withAuth((token) => ordersApi.create(token, appointmentId));
-        storeOrder(order);
+        setAppointmentsWithExistingOrder((ids) => [...ids, appointmentId]);
+        reloadOrders();
         return `Создан заказ №${order.id}.`;
       },
       (error) => {
         if (!(error instanceof ApiError)) return;
         if (error.status === 409 || error.status === 404) {
           appointmentList.retry();
-          orderList.retry();
+          reloadOrders();
         }
         if (error.status === 409 && error.code === 'conflict') {
-          setAppointmentsWithExistingOrder((ids) => [...ids, appointmentId]);
+          setAppointmentsWithExistingOrder((ids) =>
+            ids.includes(appointmentId) ? ids : [...ids, appointmentId],
+          );
           return 'Для этой записи уже существует заказ.';
         }
       },
@@ -204,7 +221,8 @@ export default function ReceptionPage() {
     if (!(error instanceof ApiError)) return;
     if (error.code === 'invalid_mechanic') mechanicList.retry();
     if (error.status === 404) {
-      orderList.retry();
+      setSelectedOrder((previous) => (previous?.id === id ? undefined : previous));
+      reloadOrders();
     } else if (error.status === 409) {
       try {
         storeOrder(await withAuth((token) => ordersApi.get(token, id)));
@@ -220,6 +238,7 @@ export default function ReceptionPage() {
       id,
       async () => {
         storeOrder(await withAuth(request));
+        reloadOrders();
         return notice;
       },
       (error) => recoverOrder(id, error),
@@ -246,10 +265,8 @@ export default function ReceptionPage() {
   }
 
   function changeAttachments(id: number, update: (items: OrderAttachment[]) => OrderAttachment[]) {
-    orderList.setItems((orders) =>
-      orders.map((order) =>
-        order.id === id ? { ...order, attachments: update(order.attachments) } : order,
-      ),
+    setSelectedOrder((previous) =>
+      previous?.id === id ? { ...previous, attachments: update(previous.attachments) } : previous,
     );
   }
 
@@ -264,6 +281,7 @@ export default function ReceptionPage() {
           changeAttachments(id, (items) => [...items, attachment]);
           count++;
         }
+        reloadOrders();
         try {
           storeOrder(await withAuth((token) => ordersApi.get(token, id)));
         } catch {
@@ -273,6 +291,7 @@ export default function ReceptionPage() {
       },
       async (error) => {
         await recoverOrder(id, error);
+        if (count) reloadOrders();
         const prefix = count ? `Загружено файлов: ${count} из ${files.length}. ` : '';
         return `${prefix}«${files[count]?.name}»: ${attachmentErrorMessage(error)}`;
       },
@@ -287,6 +306,7 @@ export default function ReceptionPage() {
       async () => {
         await withAuth((token) => attachmentsApi.remove(token, id, attachment.id));
         changeAttachments(id, (items) => items.filter((item) => item.id !== attachment.id));
+        reloadOrders();
         return `Файл «${attachment.name}» удалён.`;
       },
       async (error) => {
@@ -306,7 +326,7 @@ export default function ReceptionPage() {
       <SectionTabs label="Приёмка" path="/master" active={view} items={receptionTabs} />
       <div className="reception-summary">
         <Card>
-          <h3>Всего записей</h3>
+          <h3>Загруженные записи</h3>
           <div className="reception-summary-number">
             {appointmentsUnavailable ? '—' : appointments.length}
           </div>
@@ -320,14 +340,14 @@ export default function ReceptionPage() {
         </Card>
 
         <Card>
-          <h3>Подтверждённые</h3>
+          <h3>Готовы к приёму</h3>
           <div className="reception-summary-number">
             {appointmentsUnavailable ? '—' : confirmedCount}
           </div>
         </Card>
 
         <Card>
-          <h3>Заказы</h3>
+          <h3>Загруженные заказы</h3>
           <div className="reception-summary-number">{ordersUnavailable ? '—' : orders.length}</div>
         </Card>
       </div>
@@ -420,13 +440,29 @@ export default function ReceptionPage() {
         </div>
 
         {!appointmentsUnavailable && (
-          <p className="reception-filter-summary">Найдено записей: {filteredAppointments.length}</p>
+          <p className="reception-filter-summary">
+            Показано записей: {filteredAppointments.length}
+          </p>
         )}
 
+        {(appointmentSearch || appointmentMechanicFilter !== 'all') && (
+          <p>Поиск по тексту и механикам учитывает загруженные записи и связанные заказы.</p>
+        )}
+        <ApiListStatus {...relatedOrders} disabled={action.pending} />
+        <LoadMore
+          {...relatedOrders}
+          disabled={action.pending}
+          label="Загрузить ещё связанные заказы"
+        />
         <div className="reception-appointments">
           {appointmentsUnavailable ? null : filteredAppointments.length === 0 ? (
             <Card>
-              <p>Записи с выбранными параметрами не найдены.</p>
+              <p>
+                {appointmentList.hasMore ||
+                (appointmentMechanicFilter !== 'all' && relatedOrdersIncomplete)
+                  ? 'Среди загруженных данных совпадений пока нет.'
+                  : 'Записи с выбранными параметрами не найдены.'}
+              </p>
             </Card>
           ) : (
             filteredAppointments.map((appointment) => {
@@ -434,12 +470,15 @@ export default function ReceptionPage() {
               const hasOrder =
                 existingOrder || appointmentsWithExistingOrder.includes(appointment.id);
               const canCreateOrder =
-                appointment.status !== 'cancelled' && !hasOrder && !ordersUnavailable;
+                appointment.status !== 'cancelled' &&
+                !hasOrder &&
+                !relatedOrders.loading &&
+                !relatedOrders.error;
 
               return (
                 <Card key={appointment.id}>
                   <div className="reception-appointment">
-                    <div className="reception-appointment-heading">
+                    <div className="reception-appointment-heading reception-booking-heading">
                       <div>
                         <h3>Запись №{appointment.id}</h3>
                         <p>{appointment.serviceName}</p>
@@ -498,7 +537,7 @@ export default function ReceptionPage() {
                           <Button
                             variant="outline"
                             onClick={() => {
-                              setSelectedId(existingOrder.id);
+                              setSelectedOrder(existingOrder);
                               setParams({ section: 'orders' });
                             }}
                           >
@@ -520,8 +559,8 @@ export default function ReceptionPage() {
             })
           )}
         </div>
+        <LoadMore {...appointmentList} disabled={action.pending} />
       </section>
-
       <section className="reception-section" hidden={view !== 'orders'}>
         <h2>Заказы на обслуживание</h2>
         {feedback?.section === 'order' &&
@@ -532,7 +571,7 @@ export default function ReceptionPage() {
           )}
         <ApiListStatus {...orderList} disabled={action.pending} />
         {!ordersUnavailable && (
-          <Button variant="secondary" disabled={action.pending} onClick={orderList.retry}>
+          <Button variant="secondary" disabled={action.pending} onClick={reloadOrders}>
             Обновить список заказов
           </Button>
         )}
@@ -612,7 +651,12 @@ export default function ReceptionPage() {
           </div>
 
           {!ordersUnavailable && (
-            <p className="reception-search-result">Найдено заказов: {filteredOrders.length}</p>
+            <p className="reception-search-result">
+              Показано заказов: {filteredOrders.length}
+              {orderMechanicFilter === 'unassigned' &&
+                orderList.hasMore &&
+                ' · поиск по загруженным заказам'}
+            </p>
           )}
         </div>
 
@@ -645,7 +689,7 @@ export default function ReceptionPage() {
                     <Badge status={order.status}>{orderStatusLabels[order.status]}</Badge>
                   </TableCell>
                   <TableCell label="Действие">
-                    <Button variant="outline" onClick={() => setSelectedId(order.id)}>
+                    <Button variant="outline" onClick={() => setSelectedOrder(order)}>
                       Открыть
                     </Button>
                   </TableCell>
@@ -654,9 +698,10 @@ export default function ReceptionPage() {
             </Table>
           )}
         </div>
+        <LoadMore {...orderList} disabled={action.pending} />
       </section>
       {view === 'orders' && selectedOrder && (
-        <Modal title={'Заказ на обслуживание'} onClose={() => setSelectedId(undefined)}>
+        <Modal title={'Заказ на обслуживание'} onClose={() => setSelectedOrder(undefined)}>
           <ReceptionOrderCard
             key={selectedOrder.id}
             order={selectedOrder}

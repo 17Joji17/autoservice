@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import type { StaffInput } from '../../api/staff';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import { roleInfo } from '../../context/AuthContext';
+import AvatarPhotoField from '../auth/AvatarPhotoField';
 import { staffRoles, staffSchema, type StaffFormValues } from './adminSchemas';
 
 type StaffFormProps = {
@@ -17,6 +18,7 @@ type StaffFormProps = {
 export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps) {
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<StaffFormValues>({
@@ -24,6 +26,7 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
     mode: 'onTouched',
     defaultValues: { role: 'mechanic' },
   });
+  const profileName = useWatch({ control, name: 'name', defaultValue: '' });
   const busy = disabled || isSubmitting;
 
   return (
@@ -78,7 +81,7 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
 
           <Input
             label="Пароль"
-            hint="От 8 до 72 байт. Например, A занимает 1 байт, а Я — 2."
+            hint="Не менее 8 символов (кодовых точек Unicode) и не более 72 байт UTF-8. Например, A занимает 1 байт, а Я — 2."
             type="password"
             autoComplete="new-password"
             disabled={busy}
@@ -94,6 +97,8 @@ export default function StaffForm({ disabled, onSave, onCancel }: StaffFormProps
             {...register('confirmPassword')}
           />
         </div>
+
+        <AvatarPhotoField name={profileName} disabled={busy} />
 
         <div className="admin-form-actions">
           <Button type="submit" disabled={busy}>

@@ -1,5 +1,7 @@
-import type { AppointmentStatus, Slot } from '../../api/booking';
+import { bookingApi } from '../../api/booking';
+import type { AppointmentStatus, BookingSlot, Slot } from '../../api/booking';
 import { ApiError, apiErrorMessage } from '../../api/client';
+import type { useAuth } from '../../context/AuthContext';
 
 const dateFormatter = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Moscow',
@@ -13,13 +15,32 @@ export function moscowDate(date = new Date()) {
 }
 
 export const bookingStatusLabels: Record<AppointmentStatus, string> = {
-  created: 'Создана',
-  confirmed: 'Подтверждена',
+  created: 'Ожидает подтверждения',
+  confirmed: 'Готова к приёму',
   cancelled: 'Отменена',
 };
 
 export function slotKey({ time, bayId }: Slot) {
   return `${time}/${bayId}`;
+}
+
+export function assertAvailableSlot(slot: Slot, slots: Slot[]) {
+  const selected = slotKey(slot);
+  if (!slots.some((candidate) => slotKey(candidate) === selected)) {
+    throw new ApiError(409, 'conflict', 'Selected slot is no longer available');
+  }
+}
+
+export async function rescheduleWithAvailabilityCheck(
+  withAuth: ReturnType<typeof useAuth>['withAuth'],
+  appointmentId: number,
+  slot: BookingSlot,
+) {
+  const { slots } = await withAuth((token) =>
+    bookingApi.getRescheduleAvailability(token, appointmentId, slot.date),
+  );
+  assertAvailableSlot(slot, slots);
+  return withAuth((token) => bookingApi.rescheduleAppointment(token, appointmentId, slot));
 }
 
 export function shouldRefreshSlots(error: unknown) {

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 
+import Avatar from '../../components/ui/Avatar';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import { useAuth } from '../../context/AuthContext';
 import type { ClientFormData } from '../client/clientSchema';
 import EditClientForm from '../client/EditClientForm';
 
-export default function ProfileSection() {
+export default function ProfileSection({ showAvatar = false }: { showAvatar?: boolean }) {
   const { user, updateProfile } = useAuth();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState('');
@@ -44,6 +45,7 @@ export default function ProfileSection() {
       ) : (
         <Card>
           <div className="client-info">
+            {showAvatar && <Avatar name={user.name} size="medium" />}
             <p>
               <strong>Имя:</strong> {user.name}
             </p>

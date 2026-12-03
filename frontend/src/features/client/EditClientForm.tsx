@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import Card from '../../components/ui/Card';
@@ -8,6 +8,7 @@ import Input from '../../components/ui/Input';
 import { apiErrorMessage } from '../../api/client';
 import type { ProfileInput } from '../../api/auth';
 
+import AvatarPhotoField from '../auth/AvatarPhotoField';
 import { clientSchema, type ClientFormData } from './clientSchema';
 
 type EditClientFormProps = {
@@ -19,6 +20,7 @@ type EditClientFormProps = {
 function EditClientForm({ client, onSave, onCancel }: EditClientFormProps) {
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -31,6 +33,8 @@ function EditClientForm({ client, onSave, onCancel }: EditClientFormProps) {
       phone: client.phone,
     },
   });
+
+  const profileName = useWatch({ control, name: 'name' });
 
   return (
     <Card>
@@ -71,6 +75,8 @@ function EditClientForm({ client, onSave, onCancel }: EditClientFormProps) {
             {...register('phone')}
           />
         </div>
+
+        <AvatarPhotoField name={profileName} disabled={isSubmitting} />
 
         {errors.root?.message && (
           <p className="form-message" role="alert">

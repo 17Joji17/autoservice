@@ -4,6 +4,7 @@ export type Vehicle = {
   model: string;
   year: number;
   licensePlate: string;
+  photoVersion: string | null;
 };
 
 export type Service = {

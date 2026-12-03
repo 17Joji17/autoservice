@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { roleInfo, useAuth } from '../../context/AuthContext';
+import Avatar from '../ui/Avatar';
 import Header from './Header';
 import Footer from './Footer';
 
@@ -9,8 +10,9 @@ export default function AppLayout() {
   const workspace = Boolean(
     user && ['/client', '/master', '/mechanic', '/admin', '/profile'].includes(pathname),
   );
+  const layoutClass = workspace ? 'app-workspace' : 'app-public';
   return (
-    <div className={workspace ? 'app app-workspace' : 'app app-public'}>
+    <div className={`app ${layoutClass}${pathname === '/' ? ' app-home' : ''}`}>
       <a className="skip-link" href="#main-content">
         К содержимому
       </a>
@@ -22,9 +24,7 @@ export default function AppLayout() {
               {roleInfo[user.role].label}
             </span>
             <Link to="/profile" title={user.name}>
-              <span className="user-avatar" aria-hidden="true">
-                {Array.from(user.name.trim())[0]?.toLocaleUpperCase('ru-RU')}
-              </span>
+              <Avatar name={user.name} />
               <span className="workspace-user-name">{user.name}</span>
             </Link>
           </div>
@@ -32,7 +32,7 @@ export default function AppLayout() {
         <main id="main-content" className="main-content" tabIndex={-1}>
           <Outlet />
         </main>
-        <Footer compact={workspace} />
+        <Footer />
       </div>
     </div>
   );
