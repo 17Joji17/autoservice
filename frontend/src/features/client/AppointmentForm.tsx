@@ -1,4 +1,6 @@
-import Select from '../../components/ui/Select';
+import BookingVehicleSelect from './BookingVehicleSelect';
+import type { VehiclePhotoCache } from './vehiclePhotoData';
+import BookingServiceSelect from './BookingServiceSelect';
 import Textarea from '../../components/ui/Textarea';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -18,13 +20,21 @@ import { appointmentSchema, type AppointmentFormData } from './appointmentSchema
 
 type AppointmentFormProps = {
   vehicles: Vehicle[];
+  photoCache: VehiclePhotoCache;
   services: CatalogService[];
   pending: boolean;
   onSave: (appointment: BookingInput) => Promise<void>;
   onCancel: () => void;
 };
 
-function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: AppointmentFormProps) {
+function AppointmentForm({
+  vehicles,
+  photoCache,
+  services,
+  pending,
+  onSave,
+  onCancel,
+}: AppointmentFormProps) {
   const {
     register,
     handleSubmit,
@@ -122,40 +132,23 @@ function AppointmentForm({ vehicles, services, pending, onSave, onCancel }: Appo
           Шаг {step + 1} из 4 · {steps[step]}
         </p>
         <div className="vehicle-form-grid wizard-fields">
-          <div className="appointment-form-field" hidden={step !== 0}>
-            <Select
-              label="Автомобиль"
-              error={errors.vehicleId?.message}
-              className="appointment-select"
+          <div className="appointment-form-field appointment-form-field--full" hidden={step !== 0}>
+            <BookingVehicleSelect
+              vehicles={vehicles}
+              cache={photoCache}
+              field={register('vehicleId')}
               disabled={busy}
-              {...register('vehicleId')}
-            >
-              <option value="">Выберите автомобиль</option>
-
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>
-                  {vehicle.brand} {vehicle.model} — {vehicle.licensePlate}
-                </option>
-              ))}
-            </Select>
+              error={errors.vehicleId?.message}
+            />
           </div>
 
-          <div className="appointment-form-field" hidden={step !== 1}>
-            <Select
-              label="Услуга"
-              error={errors.serviceId?.message}
-              className="appointment-select"
+          <div className="appointment-form-field appointment-form-field--full" hidden={step !== 1}>
+            <BookingServiceSelect
+              services={services}
+              field={register('serviceId', { onChange: changeSlotQuery })}
               disabled={busy}
-              {...register('serviceId', { onChange: changeSlotQuery })}
-            >
-              <option value="">Выберите услугу</option>
-
-              {services.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name} — {service.durationMinutes} мин.
-                </option>
-              ))}
-            </Select>
+              error={errors.serviceId?.message}
+            />
           </div>
 
           <div className="wizard-slot" hidden={step !== 2}>

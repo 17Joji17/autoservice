@@ -22,12 +22,6 @@
 .app-public .main-content {
   max-width: 1440px;
 }
-.footer {
-  padding: 18px clamp(16px, 3vw, 44px);
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-  font-size: 0.8rem;
-}
 .skip-link {
   position: fixed;
   z-index: 5;
@@ -145,16 +139,6 @@
   font-weight: 650;
   color: var(--text);
   overflow-wrap: anywhere;
-}
-.user-avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  background: var(--soft);
-  color: var(--accent-dark);
-  border-radius: 50%;
 }
 .section-tabs {
   display: flex;
@@ -370,10 +354,9 @@
 .overview-next .status-badge {
   justify-self: start;
 }
-.profile-identity .user-avatar {
-  width: 52px;
-  height: 52px;
-  font-size: 1.35rem;
+.profile-identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .wizard-fields,
 .wizard-slot {
@@ -526,8 +509,7 @@
     gap: 6px;
   }
   .workspace-topbar .user-avatar {
-    width: 25px;
-    height: 25px;
+    --avatar-size: 25px;
   }
   .section-tabs {
     width: fit-content;
@@ -585,7 +567,6 @@
     :is(
       .reception-order-actions,
       .reception-status-buttons,
-      .appointment-actions,
       .vehicle-card-actions,
       .admin-form-actions
     )
@@ -599,10 +580,6 @@
 }
 
 @media (max-width: 767px) {
-  .profile-identity > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
   .app :is(.client-heading, .client-info, .mechanic-heading, .mechanic-selector) {
     overflow-wrap: anywhere;
   }
@@ -610,48 +587,22 @@
 
 .footer {
   display: grid;
-  gap: 10px;
+  gap: .55rem;
+  padding: clamp(1.15rem, 3vw, 2rem) clamp(16px, 3vw, 44px);
+  background: #102746;
+  color: #e8f0fc;
+  border-top: 1px solid #233d60;
 }
-.footer-main,
-.footer-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-}
-.footer-main {
-  justify-content: space-between;
-}
-.footer-brand .brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-}
-.footer-brand .brand-mark svg {
-  width: 16px;
-  height: 16px;
-}
-.footer-main p {
-  margin-top: 5px;
-}
-.footer-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--accent-dark);
-  font-weight: 650;
-}
-.footer-nav a:hover,
-.footer-nav a:focus-visible {
-  text-decoration: underline;
-}
+.footer-brand { color: #fff; justify-self: start; }
+.footer-brand .brand-mark { width: 34px; height: 34px; background: #2a4870; color: #fff; }
+.footer-brand .brand-mark svg { width: 20px; height: 20px; }
+.footer-description { color: #d3e1f4; }
 .footer-copyright {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.footer-compact {
-  padding-block: 8px;
-  gap: 2px;
+  color: #b7c9e2;
+  font-size: .85rem;
+  border-top: 1px solid #355273;
+  padding-top: .65rem;
+  margin-top: .25rem;
 }
 .section-tabs a:focus-visible {
   outline-offset: -3px;
@@ -675,14 +626,6 @@
   word-break: normal;
   overflow-wrap: normal;
 }
-.app .appointment-actions:has(> .ui-button) {
-  display: grid;
-  justify-items: stretch;
-  align-content: start;
-}
-.app .appointment-actions :is(.status-badge, .appointment-status) {
-  justify-self: start;
-}
 @media (max-width: 600px) {
   .app
     :is(
@@ -695,12 +638,12 @@
     width: 100%;
   }
   .footer {
-    padding: 10px 14px;
-  }
-  .footer-main {
-    gap: 3px 14px;
-  }
-  .footer-nav {
-    gap: 0 12px;
+    padding: 1rem 14px;
   }
 }
+
+@media (min-width: 768px) {
+  .app-workspace .section-tabs { display: none; }
+}
+.catalog-groups { display: grid; gap: 1.25rem; }
+.catalog-groups > section > h3 { margin-bottom: .75rem; }

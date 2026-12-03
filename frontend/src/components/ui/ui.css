@@ -25,10 +25,12 @@
 }
 .ui-button--secondary {
   background: #edf2f7;
+  border-color: #9bacbf;
   color: #233750;
 }
 .ui-button--secondary:hover:not(:disabled) {
   background: #e1e9f2;
+  border-color: #7d92aa;
 }
 .ui-button--outline {
   background: var(--surface);

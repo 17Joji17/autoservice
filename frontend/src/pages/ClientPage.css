@@ -59,16 +59,50 @@
   gap: 20px;
 }
 
-.vehicle-card h3,
+.vehicle-card {
+  --vehicle-photo-min-width: 5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(var(--vehicle-photo-min-width), calc(100% - 10rem), 15rem);
+  align-items: stretch;
+  gap: .75rem;
+}
+
+@media (min-width: 1024px) {
+  .vehicle-card {
+    --vehicle-photo-min-width: 11.25rem;
+  }
+}
+
+.vehicle-card-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vehicle-card-details .ui-button {
+  max-width: 100%;
+  padding-inline: .625rem;
+}
+
+.vehicle-card-name,
 .appointment-card h3 {
   font-size: 19px;
   margin-bottom: 14px;
 }
 
-.vehicle-card p,
+.vehicle-card-info,
 .appointment-card p {
   color: #64748b;
   margin-top: 8px;
+}
+
+.vehicle-card-name {
+  display: block;
+  font-weight: 700;
+}
+
+.vehicle-card-info {
+  display: block;
+  font-weight: 400;
 }
 
 .appointments-list {
@@ -78,10 +112,44 @@
 }
 
 .appointment-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
+  --appointment-control-width: 12rem;
+  --appointment-control-height: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--appointment-control-width);
+  grid-template-areas: 'details badge' 'details actions';
+  align-items: start;
+  align-content: start;
+  column-gap: 1.25rem;
+  row-gap: .6rem;
+}
+.appointment-details { grid-area: details; overflow-wrap: anywhere; }
+.appointment-badge {
+  grid-area: badge;
+}
+
+.appointment-badge,
+.appointment-actions {
+  width: min(100%, var(--appointment-control-width));
+  justify-self: end;
+}
+
+.appointment-card :is(.appointment-badge > .status-badge, .appointment-actions > .ui-button) {
+  width: 100%;
+  min-height: var(--appointment-control-height);
+  padding: 3px 10px;
+  border-radius: 999px;
+  justify-content: center;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .appointment-card {
+    --appointment-control-height: 44px;
+  }
 }
 
 .appointment-status {
@@ -101,7 +169,8 @@
   }
 
   .appointment-card {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'badge' 'details' 'actions';
   }
 
   .client-heading h1 {
@@ -164,8 +233,9 @@
 
 .vehicle-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  margin-top: 20px;
+  margin-top: .75rem;
 }
 .service-card {
   display: flex;
@@ -235,8 +305,186 @@
 }
 
 .appointment-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  grid-area: actions;
+  display: grid;
+  gap: .6rem;
 }
+
+.vehicle-photo {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md, 10px);
+  background: #edf2f8;
+  color: #435570;
+}
+.vehicle-photo:has(img) { display: block; }
+.vehicle-photo img { width: 100%; height: 100%; object-fit: cover; }
+.vehicle-photo svg { width: 2rem; height: 2rem; }
+.vehicle-photo-caption { font-size: .8rem; }
+
+.vehicle-card > .vehicle-photo {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding: .5rem;
+}
+
+.vehicle-card > .vehicle-photo img {
+  position: absolute;
+  inset: 0;
+}
+
+.vehicle-card .vehicle-photo-caption {
+  overflow-wrap: anywhere;
+  font-size: .7rem;
+  text-align: center;
+}
+
+.vehicle-form-photo {
+  min-width: 0;
+  margin: 0;
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.vehicle-form-photo legend {
+  padding-inline: .35rem;
+  font-weight: 650;
+}
+
+.vehicle-form-photo .vehicle-photo {
+  width: min(100%, 12rem);
+  aspect-ratio: 4 / 3;
+}
+.vehicle-photo-editor { display: grid; gap: .75rem; min-width: 0; }
+.vehicle-photo-editor input { max-width: 100%; }
+.booking-choice { padding: 0; border: 0; min-width: 0; }
+.booking-choice legend { font-weight: 600; margin-bottom: .5rem; }
+.booking-service-groups,
+.booking-service-grid,
+.booking-bays {
+  display: grid;
+  gap: .75rem;
+}
+
+.booking-service-groups {
+  gap: 1.25rem;
+}
+
+.booking-service-groups h4,
+.booking-bay h4 {
+  margin-bottom: .5rem;
+}
+
+.booking-service-grid,
+.booking-bays {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.booking-bays {
+  width: 100%;
+}
+
+.booking-choice--slots {
+  grid-column: 1 / -1;
+}
+
+.booking-bay {
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 767px) {
+  .booking-service-grid,
+  .booking-bays {
+    grid-template-columns: 1fr;
+  }
+}
+
+.booking-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr));
+  gap: .6rem;
+}
+.booking-vehicle-option {
+  cursor: pointer;
+}
+
+.booking-vehicle-option .vehicle-card-name {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: .45rem;
+}
+.booking-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .45rem;
+  padding: .65rem;
+  border: 1px solid #c1ccdc;
+  border-radius: var(--radius-md, 10px);
+  cursor: pointer;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+.booking-option.booking-slot-option {
+  grid-template-columns: auto max-content;
+  justify-content: center;
+  column-gap: .375rem;
+  padding-inline: .5rem;
+}
+
+.booking-slot-option input {
+  margin: 0;
+}
+
+.booking-slot-option strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-option.booking-service-option {
+  align-items: start;
+  background: var(--surface);
+  font-weight: 400;
+}
+
+.booking-service-details {
+  display: grid;
+  min-width: 0;
+  gap: .25rem;
+}
+
+.booking-service-details small,
+.booking-service-description,
+.booking-service-meta > span {
+  color: var(--muted);
+}
+
+.booking-service-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.booking-service-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  justify-content: space-between;
+  margin-top: .25rem;
+}
+:is(.booking-option, .booking-vehicle-option):has(input:checked) { background: #eff6ff; border-color: #2355a0; }
+:is(.booking-option, .booking-vehicle-option):has(input:focus-visible) { outline: 2px solid #2355a0; outline-offset: 2px; }
+:is(.booking-option, .booking-vehicle-option):has(input:disabled) { cursor: default; opacity: .7; }

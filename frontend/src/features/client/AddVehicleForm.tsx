@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -15,9 +16,16 @@ type AddVehicleFormProps = {
   onCancel: () => void;
   pending: boolean;
   initialData?: VehicleInput;
+  photoEditor?: ReactNode;
 };
 
-function AddVehicleForm({ onSave, onCancel, initialData, pending }: AddVehicleFormProps) {
+function AddVehicleForm({
+  onSave,
+  onCancel,
+  initialData,
+  pending,
+  photoEditor,
+}: AddVehicleFormProps) {
   const {
     register,
     handleSubmit,
@@ -85,6 +93,13 @@ function AddVehicleForm({ onSave, onCancel, initialData, pending }: AddVehicleFo
             {...register('licensePlate')}
           />
         </div>
+
+        {photoEditor && (
+          <fieldset className="vehicle-form-photo" disabled={busy}>
+            <legend>Фото автомобиля</legend>
+            {photoEditor}
+          </fieldset>
+        )}
 
         {errors.root?.message && (
           <p className="form-message" role="alert">

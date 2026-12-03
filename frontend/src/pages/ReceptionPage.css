@@ -66,6 +66,18 @@
   gap: 20px;
 }
 
+.reception-booking-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reception-booking-heading .status-badge {
+  flex-shrink: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
 .reception-appointment-heading h3 {
   margin: 0 0 8px;
 }
@@ -112,6 +124,11 @@
 
   .reception-appointment-heading {
     flex-direction: column;
+  }
+
+  .reception-booking-heading .status-badge {
+    order: -1;
+    align-self: flex-end;
   }
 }
 .reception-order-actions {

@@ -1,11 +1,15 @@
+import VehiclePhoto from '../features/client/VehiclePhoto';
+import VehiclePhotoEditor from '../features/client/VehiclePhotoEditor';
+import { createVehiclePhotoCache } from '../features/client/vehiclePhotoData';
+import { groupServices } from '../features/client/serviceGroups';
 import { Link, useSearchParams } from 'react-router';
 import { Badge, SectionTabs } from '../components/ui/Workspace';
 import Icon from '../components/ui/Icon';
 import { ordersApi } from '../api/orders';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { bookingApi } from '../api/booking';
-import type { Booking, BookingInput, BookingSlot, VehicleInput } from '../api/booking';
+import type { BookingInput, BookingSlot, VehicleInput } from '../api/booking';
 import { ApiError } from '../api/client';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -22,6 +26,8 @@ import {
   rescheduleWithAvailabilityCheck,
 } from '../features/client/bookingDetails';
 import { useApiList } from '../hooks/useApiList';
+import LoadMore from '../components/ui/LoadMore';
+import { usePaginatedList } from '../hooks/usePaginatedList';
 import { usePendingAction } from '../hooks/usePendingAction';
 import ClientOrdersSection from '../features/orders/ClientOrdersSection';
 
@@ -44,15 +50,16 @@ const clientTabs = [
 function ClientOrderCount() {
   const { withAuth } = useAuth();
   const load = useCallback(
-    (signal: AbortSignal) => withAuth((token) => ordersApi.list(token, signal)),
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) => ordersApi.list(token, signal, offset)),
     [withAuth],
   );
-  const orders = useApiList(load);
+  const orders = usePaginatedList(load);
   return (
     <Card>
       <h3>Мои заказы</h3>
       <div className="summary-number">
-        {orders.loading || orders.error ? '—' : orders.items.length}
+        {orders.loading || orders.error ? '—' : orders.items.length + (orders.hasMore ? '+' : '')}
       </div>
       <Link className="profile-link" to="/client?section=orders">
         Открыть заказы
@@ -70,15 +77,22 @@ function ClientPage() {
     [withAuth],
   );
   const loadAppointments = useCallback(
-    (signal: AbortSignal) => withAuth((token) => bookingApi.listAppointments(token, signal)),
+    (offset: number, signal: AbortSignal) =>
+      withAuth((token) => bookingApi.listAppointments(token, signal, offset)),
     [withAuth],
   );
 
   const vehicleList = useApiList(loadVehicles, bookingErrorMessage);
   const serviceList = useApiList(bookingApi.listServices, bookingErrorMessage);
-  const appointmentList = useApiList(loadAppointments, bookingErrorMessage);
+  const appointmentList = usePaginatedList(loadAppointments, bookingErrorMessage);
   const vehicles = vehicleList.items;
-  const availableServices = serviceList.items;
+  const photoCache = useMemo(
+    () =>
+      createVehiclePhotoCache((id) => withAuth((token) => bookingApi.getVehiclePhoto(token, id))),
+    [withAuth],
+  );
+  useEffect(() => photoCache.retain(vehicles), [photoCache, vehicles]);
+  const availableServices = serviceList.items.filter((service) => service.isAvailable);
   const appointments = appointmentList.items;
   const vehicleAction = usePendingAction();
   const appointmentAction = usePendingAction();
@@ -143,19 +157,23 @@ function ClientPage() {
     });
   }
 
-  function storeAppointment(saved: Booking) {
-    appointmentList.setItems((items) =>
-      [saved, ...items.filter((item) => item.id !== saved.id)]
-        .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))
-        .slice(0, 200),
-    );
+  function saveVehiclePhoto(id: number, file: File | null) {
+    return vehicleAction.run(async () => {
+      const saved = await withAuth((token) =>
+        file
+          ? bookingApi.uploadVehiclePhoto(token, id, file)
+          : bookingApi.deleteVehiclePhoto(token, id),
+      );
+      vehicleList.setItems((items) => items.map((item) => (item.id === saved.id ? saved : item)));
+      setNotice(file ? 'Фотография сохранена.' : 'Фотография удалена.');
+    });
   }
 
   function handleSaveAppointment(data: BookingInput) {
     return appointmentAction.run(async () => {
       await confirmAvailability(data, data.serviceId);
-      const saved = await withAuth((token) => bookingApi.createAppointment(token, data));
-      storeAppointment(saved);
+      await withAuth((token) => bookingApi.createAppointment(token, data));
+      appointmentList.retry();
       setIsAppointmentFormOpen(false);
       setAppointmentNotice('Запись успешно создана');
     });
@@ -167,8 +185,8 @@ function ClientPage() {
 
     return appointmentAction.run(async () => {
       try {
-        const saved = await rescheduleWithAvailabilityCheck(withAuth, appointment.id, slot);
-        storeAppointment(saved);
+        await rescheduleWithAvailabilityCheck(withAuth, appointment.id, slot);
+        appointmentList.retry();
         setReschedulingAppointmentId(null);
         setAppointmentNotice('Запись успешно перенесена');
       } catch (error) {
@@ -188,8 +206,8 @@ function ClientPage() {
       setAppointmentNotice('');
       setAppointmentError('');
       try {
-        const saved = await withAuth((token) => bookingApi.cancelAppointment(token, appointmentId));
-        storeAppointment(saved);
+        await withAuth((token) => bookingApi.cancelAppointment(token, appointmentId));
+        appointmentList.retry();
         if (reschedulingAppointmentId === appointmentId) setReschedulingAppointmentId(null);
         setAppointmentNotice('Запись отменена');
       } catch (error) {
@@ -224,7 +242,9 @@ function ClientPage() {
         <Card className="overview-next">
           <div className="overview-next-title">
             <Icon name="calendar" />
-            <h2>Ближайшая запись</h2>
+            <h2>
+              {appointmentList.hasMore ? 'Ближайшая из загруженных записей' : 'Ближайшая запись'}
+            </h2>
           </div>
           {nearest ? (
             <>
@@ -238,7 +258,10 @@ function ClientPage() {
             <p>
               {appointmentList.loading
                 ? 'Загружаем записи…'
-                : appointmentList.error || 'Предстоящих записей пока нет.'}
+                : appointmentList.error ||
+                  (appointmentList.hasMore
+                    ? 'Среди загруженных записей предстоящих нет.'
+                    : 'Предстоящих записей пока нет.')}
             </p>
           )}
           <div className="hero-actions">
@@ -275,16 +298,18 @@ function ClientPage() {
           <h3>Мои записи</h3>
 
           <div className="summary-number">
-            {appointmentList.loading || appointmentList.error ? '—' : appointments.length}
+            {appointmentList.loading || appointmentList.error
+              ? '—'
+              : appointments.length + (appointmentList.hasMore ? '+' : '')}
           </div>
 
-          <p>Всего записей</p>
+          <p>Записей на обслуживание</p>
         </Card>
         {activeSection === 'overview' && <ClientOrderCount />}
       </div>
 
       <div hidden={activeSection !== 'profile'}>
-        <ProfileSection />
+        <ProfileSection showAvatar />
       </div>
 
       <section className="client-section" hidden={activeSection !== 'vehicles'}>
@@ -309,6 +334,15 @@ function ClientPage() {
               key={editingVehicleId ?? 'new'}
               pending={vehicleAction.pending}
               initialData={editingVehicle}
+              photoEditor={
+                editingVehicle && (
+                  <VehiclePhotoEditor
+                    hasPhoto={Boolean(editingVehicle.photoVersion)}
+                    pending={vehicleAction.pending || vehicleList.loading}
+                    onSave={(file) => saveVehiclePhoto(editingVehicle.id, file)}
+                  />
+                )
+              }
               onSave={handleSaveVehicle}
               onCancel={handleCancelForm}
             />
@@ -327,34 +361,36 @@ function ClientPage() {
         )}
 
         <div className="client-grid">
-          {vehicles.map((vehicle) => (
-            <Card key={vehicle.id}>
-              <div className="vehicle-card">
-                <h3>
-                  {vehicle.brand} {vehicle.model}
-                </h3>
-
-                <p>Год выпуска: {vehicle.year}</p>
-                <p>Госномер: {vehicle.licensePlate}</p>
-
-                <div className="vehicle-card-actions">
-                  <Button
-                    variant="secondary"
-                    disabled={
-                      vehicleAction.pending || vehicleList.loading || Boolean(vehicleList.error)
-                    }
-                    onClick={() => {
-                      setEditingVehicleId(vehicle.id);
-                      setIsAddFormOpen(false);
-                      setNotice('');
-                    }}
-                  >
-                    Редактировать
-                  </Button>
+          {activeSection === 'vehicles' &&
+            vehicles.map((vehicle) => (
+              <Card key={vehicle.id}>
+                <div className="vehicle-card">
+                  <div className="vehicle-card-details">
+                    <h3 className="vehicle-card-name">
+                      {vehicle.brand} {vehicle.model}
+                    </h3>
+                    <p className="vehicle-card-info">Год выпуска: {vehicle.year}</p>
+                    <p className="vehicle-card-info">Госномер: {vehicle.licensePlate}</p>
+                    <div className="vehicle-card-actions">
+                      <Button
+                        variant="secondary"
+                        disabled={
+                          vehicleAction.pending || vehicleList.loading || Boolean(vehicleList.error)
+                        }
+                        onClick={() => {
+                          setEditingVehicleId(vehicle.id);
+                          setIsAddFormOpen(false);
+                          setNotice('');
+                        }}
+                      >
+                        Редактировать
+                      </Button>
+                    </div>
+                  </div>
+                  <VehiclePhoto vehicle={vehicle} cache={photoCache} />
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            ))}
         </div>
       </section>
 
@@ -389,6 +425,7 @@ function ClientPage() {
           <div className="vehicle-add-form">
             <AppointmentForm
               vehicles={vehicles}
+              photoCache={photoCache}
               services={availableServices}
               pending={appointmentAction.pending}
               onSave={handleSaveAppointment}
@@ -436,7 +473,7 @@ function ClientPage() {
             return (
               <Card key={appointment.id}>
                 <div className="appointment-card">
-                  <div>
+                  <div className="appointment-details">
                     <h3>{appointment.serviceName}</h3>
 
                     <p>
@@ -455,49 +492,50 @@ function ClientPage() {
                     </p>
                   </div>
 
-                  <div className="appointment-actions">
+                  <div className="appointment-badge">
                     <Badge status={appointment.status}>
                       {bookingStatusLabels[appointment.status]}
                     </Badge>
-
-                    {canManageAppointment && (
-                      <>
-                        <Button
-                          variant="secondary"
-                          disabled={
-                            appointmentAction.pending ||
-                            appointmentList.loading ||
-                            Boolean(appointmentList.error)
-                          }
-                          onClick={() => {
-                            setReschedulingAppointmentId(appointment.id);
-                            setIsAppointmentFormOpen(false);
-                            setAppointmentNotice('');
-                            setAppointmentError('');
-                          }}
-                        >
-                          Перенести
-                        </Button>
-
-                        <Button
-                          variant="danger"
-                          disabled={
-                            appointmentAction.pending ||
-                            appointmentList.loading ||
-                            Boolean(appointmentList.error)
-                          }
-                          onClick={() => handleCancelBooking(appointment.id)}
-                        >
-                          Отменить запись
-                        </Button>
-                      </>
-                    )}
                   </div>
+
+                  {canManageAppointment && (
+                    <div className="appointment-actions">
+                      <Button
+                        variant="secondary"
+                        disabled={
+                          appointmentAction.pending ||
+                          appointmentList.loading ||
+                          Boolean(appointmentList.error)
+                        }
+                        onClick={() => {
+                          setReschedulingAppointmentId(appointment.id);
+                          setIsAppointmentFormOpen(false);
+                          setAppointmentNotice('');
+                          setAppointmentError('');
+                        }}
+                      >
+                        Перенести
+                      </Button>
+
+                      <Button
+                        variant="danger"
+                        disabled={
+                          appointmentAction.pending ||
+                          appointmentList.loading ||
+                          Boolean(appointmentList.error)
+                        }
+                        onClick={() => handleCancelBooking(appointment.id)}
+                      >
+                        Отменить запись
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </Card>
             );
           })}
         </div>
+        <LoadMore {...appointmentList} disabled={appointmentAction.pending} />
       </section>
 
       <section className="client-section" hidden={activeSection !== 'appointments'}>
@@ -508,21 +546,28 @@ function ClientPage() {
           <p>Сейчас нет доступных услуг для записи.</p>
         )}
 
-        <div className="client-grid">
-          {availableServices.map((service) => (
-            <Card key={service.id}>
-              <div className="service-card">
-                <h3>{service.name}</h3>
+        <div className="catalog-groups">
+          {groupServices(availableServices).map((group) => (
+            <section key={group.id ?? 'none'}>
+              <h3>{group.name}</h3>
+              <div className="client-grid">
+                {group.services.map((service) => (
+                  <Card key={service.id}>
+                    <div className="service-card">
+                      <h3>{service.name}</h3>
 
-                <p>{service.description}</p>
+                      <p>{service.description}</p>
 
-                <div className="service-details">
-                  <span>{service.price.toLocaleString('ru-RU')} ₽</span>
+                      <div className="service-details">
+                        <span>{service.price.toLocaleString('ru-RU')} ₽</span>
 
-                  <span>{service.durationMinutes} мин.</span>
-                </div>
+                        <span>{service.durationMinutes} мин.</span>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
               </div>
-            </Card>
+            </section>
           ))}
         </div>
       </section>

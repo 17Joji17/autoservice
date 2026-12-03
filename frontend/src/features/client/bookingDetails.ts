@@ -15,8 +15,8 @@ export function moscowDate(date = new Date()) {
 }
 
 export const bookingStatusLabels: Record<AppointmentStatus, string> = {
-  created: 'Создана',
-  confirmed: 'Подтверждена',
+  created: 'Ожидает подтверждения',
+  confirmed: 'Готова к приёму',
   cancelled: 'Отменена',
 };
 

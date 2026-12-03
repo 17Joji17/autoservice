@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import { authApi } from '../api/auth';
@@ -11,6 +11,7 @@ import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import Card from '../components/ui/Card';
 
+import AvatarPhotoField from '../features/auth/AvatarPhotoField';
 import { registerSchema, type RegisterFormData } from '../features/auth/registerSchema';
 
 function RegisterPage() {
@@ -20,12 +21,15 @@ function RegisterPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
     mode: 'onTouched',
   });
+
+  const profileName = useWatch({ control, name: 'name', defaultValue: '' });
 
   if (restoring) return <p role="status">Проверяем сеанс…</p>;
   if (user) return <Navigate to={roleInfo[user.role].homePath} replace />;
@@ -99,6 +103,8 @@ function RegisterPage() {
             error={errors.confirmPassword?.message}
             {...register('confirmPassword')}
           />
+
+          <AvatarPhotoField name={profileName} disabled={isSubmitting} />
 
           <Button type="submit" loading={isSubmitting}>
             Зарегистрироваться

@@ -17,6 +17,7 @@ const client: NavItem[] = [
   },
   { to: '/client?section=orders', label: 'Заказы', icon: 'file', section: 'orders' },
   { to: '/client?section=history', label: 'История', icon: 'file', section: 'history' },
+  { to: '/client?section=profile', label: 'Профиль', icon: 'user', section: 'profile' },
 ];
 const reception: NavItem[] = [
   { to: '/master', label: 'Записи клиентов', icon: 'calendar', section: 'appointments' },
@@ -49,7 +50,9 @@ export default function Header({ workspace }: { workspace: boolean }) {
             : location.pathname === '/master'
               ? [...reception, { to: '/admin', label: 'Администрирование', icon: 'grid' } as const]
               : admin;
-    items = [...roleItems, { to: '/profile', label: 'Профиль', icon: 'user' }, ...items];
+    const profile =
+      user.role === 'client' ? [] : [{ to: '/profile', label: 'Профиль', icon: 'user' } as const];
+    items = [...roleItems, ...profile, ...items];
   } else if (role) {
     items.push({ to: role.homePath, label: 'Открыть кабинет', icon: 'grid' });
   } else if (!restoring) {
@@ -96,7 +99,11 @@ export default function Header({ workspace }: { workspace: boolean }) {
           const defaultSection =
             path === '/client' ? 'overview' : path === '/master' ? 'appointments' : 'services';
           const section = new URLSearchParams(location.search).get('section') ?? defaultSection;
-          const active = location.pathname === path && (!item.section || section === item.section);
+          const active =
+            (location.pathname === path && (!item.section || section === item.section)) ||
+            (user?.role === 'client' &&
+              location.pathname === '/profile' &&
+              item.section === 'profile');
           return (
             <Link
               key={item.to}
@@ -109,7 +116,7 @@ export default function Header({ workspace }: { workspace: boolean }) {
             </Link>
           );
         })}
-        {user && (
+        {user && location.pathname !== '/' && (
           <Button
             className="sign-out"
             variant="outline"
