@@ -1,75 +1,90 @@
-# React + TypeScript + Vite
+# Автосервис-АСА — клиентская часть
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Интерфейс автосервиса на React, TypeScript и Vite. В проекте используются React Router для маршрутизации, React Hook Form и Zod для форм, ESLint для анализа кода и Vitest для тестов. Версии пакетов зафиксированы в [`package-lock.json`](package-lock.json).
 
-Currently, two official plugins are available:
+## Локальная разработка
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Установите Node.js 24 с npm и запустите серверную часть по [инструкции в корневом README](../README.md). Затем из каталога `frontend/` выполните:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+npm ci
+npm run dev -- --port 5173 --strictPort
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Откройте `http://localhost:5173`. Для стандартного локального API дополнительная настройка не нужна.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Адрес API
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+По умолчанию клиент обращается к `http://localhost:8080/api/v1`. Если API доступен по другому адресу, возьмите за основу [`.env.example`](.env.example). Из каталога `frontend/` при отсутствии собственного файла выполните:
 
+```powershell
+Copy-Item .env.example .env.local
 ```
+
+Задайте в `.env.local` значение `VITE_API_BASE_URL` с префиксом API `/api/v1` и перезапустите Vite. Значение переменной включается в клиентскую сборку, поэтому в нём допустим адрес API, а секреты следует задавать на сервере.
+
+В локальном Compose сервер разрешает источники `http://localhost:5173` и `http://127.0.0.1:5173`. Другой порт или домен требуют соответствующей настройки `CORS_ORIGIN` на серверной стороне; несколько точных источников перечисляются через запятую.
+
+## Команды
+
+Из каталога `frontend/`:
+
+```powershell
+# Проверка TypeScript
+npm exec --no -- tsc -b
+
+# Проверка типов и сборка в dist/
+npm run build
+
+# Статический анализ
+npm run lint
+
+# Одноразовый запуск тестов
+npm exec --no -- vitest run
+```
+
+Сценарии npm описаны в [`package.json`](package.json). Тесты Vitest находятся рядом с проверяемыми модулями. Проверяются схемы форм, API-запросы, доступность слотов, правила заказов, валидация вложений и общие UI-компоненты.
+
+## Структура `src/`
+
+| Каталог или файл | Назначение |
+| --- | --- |
+| [`App.tsx`](src/App.tsx) | Маршруты, общий макет и защита кабинетов. |
+| [`api/`](src/api/) | HTTP-клиент, типы данных и модули для авторизации, записей, заказов, каталога, сотрудников и вложений. |
+| [`context/`](src/context/) | Состояние сеанса, текущий пользователь и ролевые данные. |
+| [`pages/`](src/pages/) | Главная, вход, регистрация, профиль и кабинеты. |
+| [`features/`](src/features/) | Формы, схемы валидации, компоненты и логика отдельных функций приложения. |
+| [`components/`](src/components/) и [`hooks/`](src/hooks/) | Общий макет и UI, проверка доступа, загрузка списков и состояние операций. |
+| [`assets/`](src/assets/) | Локальные изображения интерфейса. |
+
+### API-клиент и сеанс
+
+Общий [HTTP-клиент](src/api/client.ts) оборачивает `fetch`. Он подставляет базовый адрес, добавляет Bearer-токен к защищённым запросам и преобразует ошибки HTTP в `ApiError`. Для обычных данных используется JSON, для загрузки вложений — `FormData`, для скачивания — `Blob`.
+
+После входа [`AuthProvider`](src/context/AuthProvider.tsx) сохраняет JWT в `sessionStorage` и хранит текущего пользователя в контексте. После перезагрузки профиль восстанавливается через `GET /me`. При истечении токена, ответе `401` на защищённый запрос или выходе сеанс очищается. [`RequireRole`](src/components/auth/RequireRole.tsx) ограничивает доступ к страницам по роли, а API отдельно проверяет права пользователя на каждую операцию.
+
+### Страницы и адаптивность
+
+- На главной показаны доступные для записи услуги. Вход, регистрация клиента и профиль открываются на собственных маршрутах.
+- В кабинете клиента есть обзор, автомобили, пошаговая запись, заказы и история. При выборе времени используются московское время и номер поста из API.
+- Мастер работает с разделами записей и заказов. Детали заказа и действия открываются в диалоге.
+- Механик видит назначенные ему работы и может менять их состояние. В администрировании есть разделы услуг и сотрудников.
+
+На широких экранах рабочие кабинеты используют боковую навигацию и таблицы. На телефонах навигация раскрывается по кнопке, полосы вкладок прокручиваются при нехватке места, а строки таблиц отображаются карточками с подписями полей.
+
+Контракт запросов и бизнес-правила описаны в [руководстве по API](../backend/FRONTEND_API_GUIDE.md) и [OpenAPI](../backend/openapi.yaml).
+
+
+## Функции требований Info
+
+В Compose интерфейс собирается автоматически и открывается на `https://localhost`; отдельный Vite для обычного использования не нужен. Локальный сертификат и публичный домен настраиваются по корневому README.
+
+Добавлены `/inventory` (мастер/администратор), `/reports` (руководитель/администратор), `/notifications` (клиент), редактирование и блокировка сотрудников. Axios и TanStack Query используются новыми модулями. Уведомления обновляются каждые 15 секунд в активном кабинете. Фильтры записей и заказов выполняются на сервере до пагинации.
+
+`npm test` запускает Vitest и Testing Library. Playwright вынесен в отдельный проект
+[`../playwright`](../playwright/README.md): установите его зависимости через
+`npm ci` и браузеры через `npx playwright install chromium firefox` из той папки.
+Там доступны API-тесты, Chromium/Firefox, обычная ширина и 360 px, режим показа
+и тест-план с результатами. Нужны Go и локальный PostgreSQL; порты тестов —
+5180 и 18080. `npm run test:e2e` из frontend остаётся совместимой командой
+запуска нового набора после установки зависимостей playwright.

@@ -1,0 +1,69 @@
+.user-avatar {
+  --avatar-size: 32px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent-dark);
+  font-weight: 650;
+  line-height: 1;
+}
+
+.user-avatar--medium {
+  --avatar-size: 52px;
+  font-size: 1.35rem;
+}
+
+.user-avatar--large {
+  --avatar-size: 64px;
+  font-size: 1.5rem;
+}
+
+.user-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-photo-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+  min-width: 0;
+}
+
+.avatar-photo-controls {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.avatar-photo-controls .ui-button {
+  justify-self: start;
+}
+
+.avatar-photo-controls input[type='file'] {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.avatar-photo-controls input::file-selector-button {
+  max-width: 100%;
+  min-height: 32px;
+  margin-right: .4rem;
+  font: inherit;
+}
+
+@media (max-width: 400px) {
+  .avatar-photo-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

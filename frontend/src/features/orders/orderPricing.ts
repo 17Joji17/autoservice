@@ -1,16 +1,14 @@
-import type { ServiceOrder } from './types';
+import type { ApiOrder } from '../../api/orders';
 
-export function calculateOrderPricing(order: ServiceOrder) {
-  const baseServicePrice = order.estimatedServicePrice ?? 0;
-  const worksTotal = order.works.reduce((sum, work) => sum + work.quantity * work.unitPrice, 0);
-  const partsTotal = order.parts.reduce((sum, part) => sum + part.quantity * part.unitPrice, 0);
-  const preliminaryTotal = order.works.length > 0 ? worksTotal : baseServicePrice;
-
+export function calculateOrderPricing(
+  order: Pick<ApiOrder, 'works' | 'worksTotal' | 'partsTotal' | 'preliminaryTotal' | 'actualTotal'>,
+) {
+  const baseService = order.works.find((work) => work.isBaseService);
   return {
-    baseServicePrice,
-    worksTotal,
-    partsTotal,
-    preliminaryTotal,
-    actualTotal: worksTotal + partsTotal,
+    baseServicePrice: baseService ? baseService.quantity * baseService.unitPrice : 0,
+    worksTotal: order.worksTotal,
+    partsTotal: order.partsTotal,
+    preliminaryTotal: order.preliminaryTotal,
+    actualTotal: order.actualTotal,
   };
 }

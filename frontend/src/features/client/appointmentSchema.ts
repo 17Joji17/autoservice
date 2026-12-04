@@ -1,32 +1,23 @@
 import { z } from 'zod';
+import { moscowDate } from './bookingDetails';
 
-function getTodayDate() {
-  const today = new Date();
-
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-export const appointmentSchema = z.object({
-  vehicleId: z.string().min(1, 'Выберите автомобиль'),
-
-  serviceId: z.string().min(1, 'Выберите услугу'),
-
+export const bookingSlotSchema = z.object({
   date: z
     .string()
-    .min(1, 'Укажите дату')
-    .refine((value) => !value || value >= getTodayDate(), 'Дата не может быть в прошлом'),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Укажите дату')
+    .refine((value) => value >= moscowDate(), 'Дата не может быть в прошлом'),
+  slot: z.string().min(1, 'Выберите время и пост'),
+});
 
-  time: z.string().min(1, 'Укажите время'),
-
+export const appointmentSchema = bookingSlotSchema.extend({
+  vehicleId: z.string().min(1, 'Выберите автомобиль'),
+  serviceId: z.string().min(1, 'Выберите услугу'),
   problemDescription: z
     .string()
     .trim()
-    .min(10, 'Опишите проблему (минимум 10 символов)')
-    .max(500, 'Описание не должно превышать 500 символов'),
+    .refine((value) => [...value].length >= 10, 'Опишите проблему (минимум 10 символов)')
+    .refine((value) => [...value].length <= 500, 'Описание не должно превышать 500 символов'),
 });
 
+export type BookingSlotFormData = z.infer<typeof bookingSlotSchema>;
 export type AppointmentFormData = z.infer<typeof appointmentSchema>;

@@ -1,22 +1,23 @@
 import { z } from 'zod';
 
-export const registerSchema = z
-  .object({
-    name: z.string().trim().min(2, 'Имя должно содержать минимум 2 символа'),
+import { clientSchema } from '../client/clientSchema';
 
-    phone: z
-      .string()
-      .trim()
-      .regex(/^[+0-9()\s-]+$/, 'Телефон содержит недопустимые символы')
-      .refine((value) => {
-        const digits = value.replace(/\D/g, '');
-        return digits.length >= 10 && digits.length <= 15;
-      }, 'Телефон должен содержать от 10 до 15 цифр'),
-
-    email: z.email('Введите корректную электронную почту'),
-
-    password: z.string().min(8, 'Пароль должен содержать минимум 8 символов'),
-
+export const registerSchema = clientSchema
+  .extend({
+    password: z.string().superRefine((value, context) => {
+      const bytes = new TextEncoder().encode(value).length;
+      if ([...value].length < 8)
+        context.addIssue({
+          code: 'custom',
+          message:
+            'Пароль слишком короткий. Используйте не менее 8 символов (кодовых точек Unicode).',
+        });
+      if (bytes > 72)
+        context.addIssue({
+          code: 'custom',
+          message: 'Пароль слишком длинный. Сократите его до 72 байт.',
+        });
+    }),
     confirmPassword: z.string().min(1, 'Подтвердите пароль'),
   })
   .refine((data) => data.password === data.confirmPassword, {

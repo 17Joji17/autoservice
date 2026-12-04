@@ -1,9 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router';
 
-import MockDataProvider from './context/MockDataProvider';
-import DemoRoleProvider from './context/DemoRoleProvider';
+import AuthProvider from './context/AuthProvider';
 
-import RoleSwitcher from './components/auth/RoleSwitcher';
 import RequireRole from './components/auth/RequireRole';
 import AppLayout from './components/layout/AppLayout';
 
@@ -14,23 +12,60 @@ import ClientPage from './pages/ClientPage';
 import ReceptionPage from './pages/ReceptionPage';
 import MechanicPage from './pages/MechanicPage';
 import AdminPage from './pages/AdminPage';
+import ProfilePage from './pages/ProfilePage';
 import PlaceholderPage from './pages/PlaceholderPage';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import InventoryPage from './pages/InventoryPage';
+import ReportsPage from './pages/ReportsPage';
+import NotificationsPage from './pages/NotificationsPage';
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
 import './components/ui/ui.css';
 import './App.css';
 
 function App() {
   return (
-    <BrowserRouter>
-      <MockDataProvider>
-        <DemoRoleProvider>
-          <RoleSwitcher />
-
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/" element={<HomePage />} />
+              <Route
+                path="/inventory"
+                element={
+                  <RequireRole allowedRoles={['admin', 'master']}>
+                    <InventoryPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <RequireRole allowedRoles={['admin', 'manager']}>
+                    <ReportsPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/notifications"
+                element={
+                  <RequireRole allowedRoles={['client']}>
+                    <NotificationsPage />
+                  </RequireRole>
+                }
+              />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route
+                path="/profile"
+                element={
+                  <RequireRole>
+                    <ProfilePage />
+                  </RequireRole>
+                }
+              />
 
               <Route
                 path="/client"
@@ -44,7 +79,7 @@ function App() {
               <Route
                 path="/master"
                 element={
-                  <RequireRole allowedRoles={['master']}>
+                  <RequireRole allowedRoles={['master', 'admin']}>
                     <ReceptionPage />
                   </RequireRole>
                 }
@@ -79,9 +114,9 @@ function App() {
               />
             </Route>
           </Routes>
-        </DemoRoleProvider>
-      </MockDataProvider>
-    </BrowserRouter>
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }
 

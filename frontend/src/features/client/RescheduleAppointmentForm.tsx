@@ -1,35 +1,25 @@
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
+import type { Booking, BookingSlot } from '../../api/booking';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
-
-import type { Appointment, Service } from './types';
-
-import { appointmentSchema, type AppointmentFormData } from './appointmentSchema';
-
-import { getAvailableTimeSlots } from './appointmentSlots';
-
-const rescheduleSchema = appointmentSchema.pick({
-  date: true,
-  time: true,
-});
-
-type RescheduleFormData = Pick<AppointmentFormData, 'date' | 'time'>;
+import BookingSlotSelect from './BookingSlotSelect';
+import { bookingSlotSchema, type BookingSlotFormData } from './appointmentSchema';
+import { moscowDate } from './bookingDetails';
+import { useBookingSlots } from './useBookingSlots';
 
 type RescheduleAppointmentFormProps = {
-  appointment: Appointment;
-  appointments: Appointment[];
-  services: Service[];
-  onSave: (date: string, time: string) => void;
+  appointment: Booking;
+  pending: boolean;
+  onSave: (slot: BookingSlot) => Promise<void>;
   onCancel: () => void;
 };
 
-function RescheduleAppointmentForm({
+export default function RescheduleAppointmentForm({
   appointment,
-  appointments,
-  services,
+  pending,
   onSave,
   onCancel,
 }: RescheduleAppointmentFormProps) {
@@ -37,59 +27,34 @@ function RescheduleAppointmentForm({
     register,
     handleSubmit,
     control,
-    setValue,
+    resetField,
     setError,
-    formState: { errors },
-  } = useForm<RescheduleFormData>({
-    resolver: zodResolver(rescheduleSchema),
-    mode: 'onSubmit',
-    defaultValues: {
-      date: appointment.date,
-      time: appointment.time,
-    },
+    formState: { errors, isSubmitting },
+  } = useForm<BookingSlotFormData>({
+    resolver: zodResolver(bookingSlotSchema),
+    defaultValues: { date: appointment.date, slot: '' },
   });
 
-  const selectedDate = useWatch({
-    control,
-    name: 'date',
-  });
+  const date = useWatch({ control, name: 'date' });
+  const availability = useBookingSlots(date, { appointmentId: appointment.id });
+  const busy = pending || isSubmitting;
+  const clearSlot = () => resetField('slot');
+  const changeSlotQuery = () => {
+    clearSlot();
+    availability.refresh();
+  };
 
-  const selectedService = services.find((service) => service.name === appointment.serviceName);
-
-  const otherAppointments = appointments.filter((item) => item.id !== appointment.id);
-
-  const availableSlots = getAvailableTimeSlots(
-    selectedDate ?? '',
-    selectedService,
-    otherAppointments,
-    services,
-  );
-
-  function onSubmit(data: RescheduleFormData) {
-    if (!selectedService) {
-      setError('time', {
-        type: 'manual',
-        message: 'Услуга не найдена',
-      });
+  async function onSubmit(data: BookingSlotFormData) {
+    const slot = availability.findSlot(data.slot);
+    if (!slot) {
+      setError('slot', { message: 'Выберите доступное время и пост.' });
       return;
     }
-
-    const currentAvailableSlots = getAvailableTimeSlots(
-      data.date,
-      selectedService,
-      otherAppointments,
-      services,
-    );
-
-    if (!currentAvailableSlots.includes(data.time)) {
-      setError('time', {
-        type: 'manual',
-        message: 'Выбранное время недоступно',
-      });
-      return;
+    try {
+      await onSave({ date: data.date, ...slot });
+    } catch (error) {
+      setError('root', { message: availability.submitError(error, clearSlot) });
     }
-
-    onSave(data.date, data.time);
   }
 
   return (
@@ -97,60 +62,44 @@ function RescheduleAppointmentForm({
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="vehicle-form">
         <h3>Перенос записи</h3>
 
-        <p>
-          <strong>Услуга:</strong> {appointment.serviceName}
-        </p>
-
-        <p>
-          <strong>Текущая дата и время:</strong> {appointment.date} в {appointment.time}
-        </p>
+        <div className="booking-review">
+          <p>
+            <strong>Услуга:</strong> {appointment.serviceName}
+          </p>
+          <p>
+            <strong>Текущая дата и время:</strong> {appointment.date} в {appointment.time} (Москва),
+            пост №{appointment.bayId}
+          </p>
+        </div>
 
         <div className="vehicle-form-grid">
           <Input
             label="Новая дата"
             type="date"
+            min={moscowDate()}
+            disabled={busy}
             error={errors.date?.message}
-            {...register('date', {
-              onChange: () => {
-                setValue('time', '');
-              },
-            })}
+            {...register('date', { onChange: changeSlotQuery })}
           />
-
-          <div className="appointment-form-field">
-            <label htmlFor="reschedule-time">Свободное время</label>
-
-            <select
-              id="reschedule-time"
-              className="appointment-select"
-              disabled={!selectedService || !selectedDate || availableSlots.length === 0}
-              {...register('time')}
-            >
-              <option value="">Выберите время</option>
-
-              {availableSlots.map((time) => (
-                <option key={time} value={time}>
-                  {time}
-                </option>
-              ))}
-            </select>
-
-            {errors.time?.message && (
-              <span className="appointment-field-error">{errors.time.message}</span>
-            )}
-
-            {selectedDate && selectedService && availableSlots.length === 0 && (
-              <span className="appointment-field-error">
-                На выбранную дату нет свободных интервалов
-              </span>
-            )}
-          </div>
+          <BookingSlotSelect
+            field={register('slot')}
+            availability={availability}
+            disabled={busy}
+            error={errors.slot?.message}
+          />
         </div>
 
-        <div className="vehicle-form-actions">
-          <Button type="submit">Сохранить перенос</Button>
+        {errors.root?.message && (
+          <p className="form-message" role="alert">
+            {errors.root.message}
+          </p>
+        )}
 
-          <Button type="button" variant="secondary" onClick={onCancel}>
+        <div className="vehicle-form-actions">
+          <Button type="submit" loading={busy} disabled={availability.slots.length === 0}>
+            Сохранить перенос
+          </Button>
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Отмена
           </Button>
         </div>
@@ -158,5 +107,3 @@ function RescheduleAppointmentForm({
     </Card>
   );
 }
-
-export default RescheduleAppointmentForm;
