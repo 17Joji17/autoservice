@@ -78,6 +78,45 @@
 .app :is(input, select, textarea):focus {
   border-color: var(--accent);
 }
+.ui-password-input {
+  position: relative;
+  min-width: 0;
+}
+.app .ui-password-input > .ui-input {
+  padding-right: 48px;
+}
+.ui-password-input > input::-ms-reveal {
+  display: none;
+}
+.ui-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.ui-password-toggle:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--accent);
+}
+.ui-password-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ui-password-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .app [aria-invalid='true'] {
   border-color: var(--danger) !important;
 }

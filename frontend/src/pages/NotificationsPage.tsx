@@ -6,6 +6,7 @@ import { apiErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
+import './NotificationsPage.css';
 
 export default function NotificationsPage() {
   const { user, withAuth } = useAuth();
@@ -30,7 +31,7 @@ export default function NotificationsPage() {
     }
   }
   return (
-    <section className="client-section">
+    <section className="client-section notifications-page">
       <h1>Уведомления</h1>
       <p>Новые изменения появляются автоматически каждые 15 секунд.</p>
       <Button disabled={list.isFetching} onClick={() => void list.refetch()}>
@@ -40,23 +41,25 @@ export default function NotificationsPage() {
       {list.isPending && <p role="status">Загружаем уведомления…</p>}
       {list.data?.items.length === 0 && <p>Уведомлений пока нет.</p>}
       {list.data?.items.map((n) => (
-        <Card key={n.id}>
+        <Card key={n.id} className="notification-card">
           <h2>
             {n.message}
             {!n.readAt && ' · Новое'}
           </h2>
           <p>{new Date(n.createdAt).toLocaleString('ru-RU')}</p>
-          <Link to={n.orderId ? '/client?section=orders' : '/client?section=appointments'}>
-            {n.orderId ? `Заказ №${n.orderId}` : `Запись №${n.appointmentId}`}
-          </Link>
-          {!n.readAt && (
-            <Button disabled={pending} onClick={() => void read(n.id)}>
-              Прочитано
-            </Button>
-          )}
+          <div className="notification-actions">
+            <Link to={n.orderId ? '/client?section=orders' : '/client?section=appointments'}>
+              {n.orderId ? `Заказ №${n.orderId}` : `Запись №${n.appointmentId}`}
+            </Link>
+            {!n.readAt && (
+              <Button disabled={pending} onClick={() => void read(n.id)}>
+                Прочитано
+              </Button>
+            )}
+          </div>
         </Card>
       ))}
-      <div className="vehicle-form-actions">
+      <div className="notification-actions">
         <Button
           disabled={offset === 0 || list.isFetching}
           onClick={() => setOffset(Math.max(0, offset - 50))}
