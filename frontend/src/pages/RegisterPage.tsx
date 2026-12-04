@@ -87,7 +87,7 @@ function RegisterPage() {
 
           <Input
             label="Пароль"
-            hint="Не менее 8 символов (кодовых точек Unicode) и не более 72 байт UTF-8. Например, A занимает 1 байт, а Я — 2."
+            hint="Не менее 8 символов."
             type="password"
             placeholder="Придумайте пароль"
             autoComplete="new-password"
