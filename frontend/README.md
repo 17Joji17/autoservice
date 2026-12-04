@@ -81,4 +81,10 @@ npm exec --no -- vitest run
 
 Добавлены `/inventory` (мастер/администратор), `/reports` (руководитель/администратор), `/notifications` (клиент), редактирование и блокировка сотрудников. Axios и TanStack Query используются новыми модулями. Уведомления обновляются каждые 15 секунд в активном кабинете. Фильтры записей и заказов выполняются на сервере до пагинации.
 
-`npm test` запускает Vitest и Testing Library. `npm run test:e2e` запускает Playwright с временным backend и отдельной схемой PostgreSQL: Chromium/Firefox, обычная ширина и 360 px. Перед первым запуском выполните `npx playwright install chromium firefox`; нужны Go и локальный PostgreSQL. Порты тестов — 5180 и 18080. Дополнительные параметры описаны в корневом README.
+`npm test` запускает Vitest и Testing Library. Playwright вынесен в отдельный проект
+[`../playwright`](../playwright/README.md): установите его зависимости через
+`npm ci` и браузеры через `npx playwright install chromium firefox` из той папки.
+Там доступны API-тесты, Chromium/Firefox, обычная ширина и 360 px, режим показа
+и тест-план с результатами. Нужны Go и локальный PostgreSQL; порты тестов —
+5180 и 18080. `npm run test:e2e` из frontend остаётся совместимой командой
+запуска нового набора после установки зависимостей playwright.

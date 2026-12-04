@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { title } from '../../support/api';
 
 async function login(page: Page, email: string) {
   await page.goto('/');
@@ -11,7 +12,7 @@ async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/(client|admin|reports)(\?|$)/);
 }
 
-test('клиент: регистрация, автомобиль, запись, перенос, отмена и уведомления', async ({ page }) => {
+test(title('UI-01'), async ({ page }) => {
   const email = `browser-${Date.now()}-${Math.random().toString(36).slice(2)}@test.local`;
   await page.goto('/register');
   await page.getByLabel('Имя').fill('Иван Браузер');
@@ -66,14 +67,18 @@ test('клиент: регистрация, автомобиль, запись, 
   await expect(page.getByText('Отменена', { exact: true })).toBeVisible();
   await page.goto('/notifications');
   await expect(page.getByRole('heading', { name: /Запись отменена/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Прочитано', exact: true }).first().click();
+  const notice = page.getByRole('heading', { name: /Запись отменена/ }).locator('..');
+  await notice.getByRole('button', { name: 'Прочитано', exact: true }).click();
+  await expect(notice.getByRole('button', { name: 'Прочитано', exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Запись отменена/ })).not.toContainText('Новое');
   await expect(page.locator('body')).toHaveCSS('overflow-x', /visible|hidden|clip/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
 });
 
-test('администратор: склад и статистика; руководитель: только статистика', async ({ page }) => {
+test(title('UI-02'), async ({ page }) => {
   await login(page, 'browser-admin@test.local');
   await page.goto('/inventory');
   await page.getByLabel('Название', { exact: false }).fill('Фильтр браузер');

@@ -1,0 +1,19 @@
+{
+  "name": "autoservice-playwright",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=chromium --project=firefox --project=mobile-chromium --project=mobile-firefox",
+    "demo": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit",
+    "plan": "node --experimental-strip-types support/generate-plan.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.19.2",
+    "typescript": "~6.0.3"
+  }
+}
