@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiOrder, ApiOrderWork } from '../../api/orders';
 import { calculateOrderPricing } from './orderPricing';
-import { canAssignWork, canChangeServerOrderStatus } from './receptionOrders';
+import {
+  canAssignWork,
+  canChangeServerOrderStatus,
+  canCreateOrderForAppointment,
+} from './receptionOrders';
 
 const baseWork: ApiOrderWork = {
   id: 1,
@@ -14,6 +18,12 @@ const baseWork: ApiOrderWork = {
 };
 
 describe('reception order rules', () => {
+  it('uses the appointment order ID even when its order page has not been loaded', () => {
+    expect(canCreateOrderForAppointment({ status: 'created', orderId: null })).toBe(true);
+    expect(canCreateOrderForAppointment({ status: 'confirmed', orderId: null })).toBe(true);
+    expect(canCreateOrderForAppointment({ status: 'cancelled', orderId: null })).toBe(false);
+    expect(canCreateOrderForAppointment({ status: 'confirmed', orderId: 205 })).toBe(false);
+  });
   it('only closes an in-progress order with at least one work and all works completed', () => {
     const completed = { ...baseWork, status: 'completed' as const };
     expect(canChangeServerOrderStatus({ status: 'created', works: [completed] }, 'completed')).toBe(

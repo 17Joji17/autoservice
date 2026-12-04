@@ -6,6 +6,7 @@ export const roleInfo: Record<Role, { label: string; homePath: string }> = {
   master: { label: 'Мастер-приёмщик', homePath: '/master' },
   mechanic: { label: 'Механик', homePath: '/mechanic' },
   admin: { label: 'Администратор', homePath: '/admin' },
+  manager: { label: 'Руководитель', homePath: '/reports' },
 };
 
 type AuthContextValue = {

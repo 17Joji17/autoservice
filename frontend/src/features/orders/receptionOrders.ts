@@ -1,6 +1,11 @@
 import type { ApiOrder, OrderStatus, OrderStatusUpdate, WorkStatus } from '../../api/orders';
 import { ApiError, apiErrorMessage } from '../../api/client';
 import { canChangeOrderStatus } from './orderTransitions';
+import type { Booking } from '../../api/booking';
+
+export function canCreateOrderForAppointment(appointment: Pick<Booking, 'status' | 'orderId'>) {
+  return appointment.status !== 'cancelled' && appointment.orderId === null;
+}
 
 export const orderStatusLabels: Record<OrderStatus, string> = {
   created: 'Создан',

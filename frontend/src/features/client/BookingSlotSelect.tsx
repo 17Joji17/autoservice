@@ -35,7 +35,9 @@ export default function BookingSlotSelect({
       disabled={disabled}
       aria-describedby={error ? id : undefined}
     >
-      <legend>Свободное время (Москва)</legend>
+      <legend>
+        Свободное время (Москва) <span aria-hidden="true">*</span>
+      </legend>
       {bays.length > 0 && (
         <div className="booking-bays">
           {bays.map(([bayId, baySlots]) => {
@@ -50,6 +52,8 @@ export default function BookingSlotSelect({
                       <label key={slotKey(slot)} className="booking-option booking-slot-option">
                         <input
                           type="radio"
+                          required
+                          aria-required="true"
                           value={slotKey(slot)}
                           {...field}
                           aria-invalid={Boolean(error)}

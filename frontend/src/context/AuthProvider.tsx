@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -35,6 +36,7 @@ function tokenExpiresAt(token: string): number | null {
 }
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
+  const cache = useQueryClient();
   const [token, setToken] = useState(readToken);
   const currentToken = useRef(token);
   const [user, setUser] = useState<User | null>(null);
@@ -51,12 +53,13 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(
     (sessionExpired: boolean) => {
+      cache.clear();
       saveToken(null);
       setUser(null);
       setRestoreError('');
       setExpired(sessionExpired);
     },
-    [saveToken],
+    [saveToken, cache],
   );
 
   const needsProfile = Boolean(token && !user);

@@ -7,7 +7,12 @@ export type OrderStatusUpdate = Exclude<OrderStatus, 'created'>;
 export type WorkStatus = 'pending' | 'in_progress' | 'completed';
 export type WorkStatusUpdate = Exclude<WorkStatus, 'pending'>;
 
-export type OrderLineInput = { name: string; quantity: number; unitPrice: number };
+export type OrderLineInput = {
+  inventoryPartId?: number;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+};
 type OrderLine = OrderLineInput & { id: number };
 export type ApiOrderWork = OrderLine & {
   mechanicId: number | null;

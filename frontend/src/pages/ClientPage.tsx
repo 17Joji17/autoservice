@@ -23,6 +23,8 @@ import {
   assertAvailableSlot,
   bookingErrorMessage,
   bookingStatusLabels,
+  canManageAppointment,
+  canCancelAppointment,
   rescheduleWithAvailabilityCheck,
 } from '../features/client/bookingDetails';
 import { useApiList } from '../hooks/useApiList';
@@ -125,9 +127,7 @@ function ClientPage() {
   const editingVehicle = vehicles.find((vehicle) => vehicle.id === editingVehicleId);
   const reschedulingAppointment = appointments.find(
     (appointment) =>
-      appointment.id === reschedulingAppointmentId &&
-      appointment.status !== 'cancelled' &&
-      Date.parse(appointment.startsAt) > now,
+      appointment.id === reschedulingAppointmentId && canManageAppointment(appointment, now),
   );
 
   function handleCancelForm() {
@@ -467,8 +467,7 @@ function ClientPage() {
         <div className="appointments-list">
           {appointments.map((appointment) => {
             const vehicle = vehicles.find((item) => item.id === appointment.vehicleId);
-            const canManageAppointment =
-              appointment.status !== 'cancelled' && Date.parse(appointment.startsAt) > now;
+            const canManage = canManageAppointment(appointment, now);
 
             return (
               <Card key={appointment.id}>
@@ -498,11 +497,12 @@ function ClientPage() {
                     </Badge>
                   </div>
 
-                  {canManageAppointment && (
+                  {canCancelAppointment(appointment) && (
                     <div className="appointment-actions">
                       <Button
                         variant="secondary"
                         disabled={
+                          !canManage ||
                           appointmentAction.pending ||
                           appointmentList.loading ||
                           Boolean(appointmentList.error)

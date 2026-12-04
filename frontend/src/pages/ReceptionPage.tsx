@@ -19,6 +19,7 @@ import { attachmentErrorMessage } from '../features/orders/attachmentErrors';
 import ReceptionOrderCard from '../features/orders/ReceptionOrderCard';
 import {
   canChangeServerOrderStatus,
+  canCreateOrderForAppointment,
   matchesMechanic,
   orderStatusLabels,
   receptionErrorMessage,
@@ -61,7 +62,6 @@ export default function ReceptionPage() {
   const [orderDateFilter, setOrderDateFilter] = useState('');
   const [orderMechanicFilter, setOrderMechanicFilter] = useState('all');
   const [feedback, setFeedback] = useState<Feedback>();
-  const [appointmentsWithExistingOrder, setAppointmentsWithExistingOrder] = useState<number[]>([]);
 
   const { withAuth } = useAuth();
   const appointmentSearch = appointmentQuery.trim().toLocaleLowerCase('ru-RU');
@@ -72,9 +72,11 @@ export default function ReceptionPage() {
         bookingApi.listAppointments(token, signal, offset, {
           status: statusFilter || undefined,
           date: appointmentDateFilter,
+          q: appointmentSearch,
+          mechanicId: appointmentMechanicFilter === 'all' ? undefined : appointmentMechanicFilter,
         }),
       ),
-    [withAuth, statusFilter, appointmentDateFilter],
+    [withAuth, statusFilter, appointmentDateFilter, appointmentSearch, appointmentMechanicFilter],
   );
   const loadOrders = useCallback(
     (offset: number, signal: AbortSignal) =>
@@ -83,15 +85,10 @@ export default function ReceptionPage() {
           status: orderStatusFilter || undefined,
           date: orderDateFilter,
           q: orderSearch,
-          mechanicId: /^\d+$/.test(orderMechanicFilter) ? orderMechanicFilter : undefined,
+          mechanicId: orderMechanicFilter === 'all' ? undefined : orderMechanicFilter,
         }),
       ),
     [withAuth, orderStatusFilter, orderDateFilter, orderSearch, orderMechanicFilter],
-  );
-  const loadRelatedOrders = useCallback(
-    (offset: number, signal: AbortSignal) =>
-      withAuth((token) => ordersApi.list(token, signal, offset)),
-    [withAuth],
   );
   const loadMechanics = useCallback(
     (signal: AbortSignal) => withAuth((token) => staffApi.listMechanics(token, signal)),
@@ -103,33 +100,13 @@ export default function ReceptionPage() {
     JSON.stringify([appointmentSearch, appointmentMechanicFilter]),
   );
   const orderList = usePaginatedList(loadOrders, receptionErrorMessage);
-  const relatedOrders = usePaginatedList(loadRelatedOrders, receptionErrorMessage);
   const mechanicList = useApiList(loadMechanics, receptionErrorMessage);
   const appointments = appointmentList.items;
   const orders = orderList.items;
   const mechanics = mechanicList.items;
-  const ordersByAppointment = new Map(
-    [...relatedOrders.items, ...orders].map((order) => [order.appointmentId, order]),
-  );
   const action = usePendingAction();
 
-  const relatedOrdersIncomplete =
-    relatedOrders.loading || Boolean(relatedOrders.error) || relatedOrders.hasMore;
-  const filteredAppointments = appointments.filter(
-    (appointment) =>
-      (!statusFilter || appointment.status === statusFilter) &&
-      [
-        appointment.clientName,
-        appointment.clientPhone,
-        appointment.vehicleName,
-        appointment.licensePlate,
-      ].some((value) => value.toLocaleLowerCase('ru-RU').includes(appointmentSearch)) &&
-      (!appointmentDateFilter || appointment.date === appointmentDateFilter) &&
-      (appointmentMechanicFilter !== 'unassigned' ||
-        ordersByAppointment.has(appointment.id) ||
-        !relatedOrdersIncomplete) &&
-      matchesMechanic(ordersByAppointment.get(appointment.id), appointmentMechanicFilter),
-  );
+  const filteredAppointments = appointments;
 
   const filteredOrders = orders.filter((order) => matchesMechanic(order, orderMechanicFilter));
 
@@ -146,12 +123,10 @@ export default function ReceptionPage() {
   function storeOrder(order: ApiOrder) {
     setSelectedOrder((previous) => (previous?.id === order.id ? order : previous));
     orderList.replaceItem(order);
-    relatedOrders.replaceItem(order);
   }
 
   function reloadOrders() {
     orderList.retry();
-    relatedOrders.retry();
   }
 
   async function runAction(
@@ -197,7 +172,7 @@ export default function ReceptionPage() {
       appointmentId,
       async () => {
         const order = await withAuth((token) => ordersApi.create(token, appointmentId));
-        setAppointmentsWithExistingOrder((ids) => [...ids, appointmentId]);
+        appointmentList.retry();
         reloadOrders();
         return `Создан заказ №${order.id}.`;
       },
@@ -208,11 +183,24 @@ export default function ReceptionPage() {
           reloadOrders();
         }
         if (error.status === 409 && error.code === 'conflict') {
-          setAppointmentsWithExistingOrder((ids) =>
-            ids.includes(appointmentId) ? ids : [...ids, appointmentId],
-          );
           return 'Для этой записи уже существует заказ.';
         }
+      },
+    );
+  }
+
+  function handleOpenOrder(appointmentId: number, orderId: number) {
+    return runAction(
+      'appointment',
+      appointmentId,
+      async () => {
+        const order = await withAuth((token) => ordersApi.get(token, orderId));
+        setSelectedOrder(order);
+        setParams({ section: 'orders' });
+        return `Открыт заказ №${order.id}.`;
+      },
+      () => {
+        appointmentList.retry();
       },
     );
   }
@@ -238,6 +226,7 @@ export default function ReceptionPage() {
       id,
       async () => {
         storeOrder(await withAuth(request));
+        appointmentList.retry();
         reloadOrders();
         return notice;
       },
@@ -247,7 +236,11 @@ export default function ReceptionPage() {
 
   function handleChangeOrderStatus(order: ApiOrder, status: OrderStatusUpdate) {
     if (!canChangeServerOrderStatus(order, status)) return;
-    if (status === 'cancelled' && !window.confirm(`Отменить заказ №${order.id}?`)) return;
+    if (
+      status === 'cancelled' &&
+      !window.confirm(`Отменить заказ №${order.id} и связанную запись?`)
+    )
+      return;
     return updateOrder(
       order.id,
       (token) => ordersApi.updateStatus(token, order.id, status),
@@ -445,35 +438,18 @@ export default function ReceptionPage() {
           </p>
         )}
 
-        {(appointmentSearch || appointmentMechanicFilter !== 'all') && (
-          <p>Поиск по тексту и механикам учитывает загруженные записи и связанные заказы.</p>
-        )}
-        <ApiListStatus {...relatedOrders} disabled={action.pending} />
-        <LoadMore
-          {...relatedOrders}
-          disabled={action.pending}
-          label="Загрузить ещё связанные заказы"
-        />
         <div className="reception-appointments">
           {appointmentsUnavailable ? null : filteredAppointments.length === 0 ? (
             <Card>
               <p>
-                {appointmentList.hasMore ||
-                (appointmentMechanicFilter !== 'all' && relatedOrdersIncomplete)
+                {appointmentList.hasMore
                   ? 'Среди загруженных данных совпадений пока нет.'
                   : 'Записи с выбранными параметрами не найдены.'}
               </p>
             </Card>
           ) : (
             filteredAppointments.map((appointment) => {
-              const existingOrder = ordersByAppointment.get(appointment.id);
-              const hasOrder =
-                existingOrder || appointmentsWithExistingOrder.includes(appointment.id);
-              const canCreateOrder =
-                appointment.status !== 'cancelled' &&
-                !hasOrder &&
-                !relatedOrders.loading &&
-                !relatedOrders.error;
+              const canCreateOrder = canCreateOrderForAppointment(appointment);
 
               return (
                 <Card key={appointment.id}>
@@ -532,20 +508,17 @@ export default function ReceptionPage() {
                           Создать заказ
                         </Button>
                       )}
-                      {existingOrder && (
+                      {appointment.orderId != null && (
                         <p>
                           <Button
                             variant="outline"
-                            onClick={() => {
-                              setSelectedOrder(existingOrder);
-                              setParams({ section: 'orders' });
-                            }}
+                            disabled={action.pending}
+                            onClick={() => handleOpenOrder(appointment.id, appointment.orderId!)}
                           >
-                            Открыть заказ №{existingOrder.id}
+                            Открыть заказ №{appointment.orderId}
                           </Button>
                         </p>
                       )}
-                      {hasOrder && !existingOrder && <p>Заказ для этой записи уже существует.</p>}
                       {appointment.status === 'cancelled' && <p>Создание заказа недоступно</p>}
                       {feedback?.section === 'appointment' && feedback.id === appointment.id && (
                         <p className="form-message" role={feedback.error ? 'alert' : 'status'}>

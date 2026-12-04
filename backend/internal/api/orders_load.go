@@ -57,7 +57,7 @@ func (s *Server) loadOrderLines(c *gin.Context, items []orderRecord) error {
 	if err != nil {
 		return err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT order_id,id,name,quantity,unit_price_cents
+	rows, err = s.DB.Query(ctx, `SELECT order_id,id,name,quantity,unit_price_cents,inventory_part_id
 		FROM order_parts WHERE order_id=ANY($1::bigint[]) ORDER BY order_id,id`, ids)
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func (s *Server) loadOrderLines(c *gin.Context, items []orderRecord) error {
 	for rows.Next() {
 		var orderID, cents int64
 		var p partRecord
-		if err = rows.Scan(&orderID, &p.ID, &p.Name, &p.Quantity, &cents); err != nil {
+		if err = rows.Scan(&orderID, &p.ID, &p.Name, &p.Quantity, &cents, &p.InventoryPartID); err != nil {
 			break
 		}
 		p.UnitPrice = core.Money(cents)

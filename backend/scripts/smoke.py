@@ -47,9 +47,14 @@ assert any(c["id"] == category["id"] for c in expect("GET", "/service-categories
 expect("POST", "/service-categories", {"name": category["name"]}, admin, 409)
 service = expect("POST", "/services", {"name": f"Диагностика {SUFFIX}", "description": "Проверка", "price": 2500, "durationMinutes": 60, "categoryId": category["id"]}, admin, 201)
 assert service["categoryId"] == category["id"] and service["categoryName"] == category["name"]
+service_body = {key: service[key] for key in ("name", "description", "price", "durationMinutes", "isAvailable")}
+assert expect("PATCH", f"/services/{service['id']}", service_body, admin)["categoryId"] == category["id"]
+assert expect("PATCH", f"/services/{service['id']}", {**service_body, "categoryId": None}, admin)["categoryId"] is None
+service = expect("PATCH", f"/services/{service['id']}", {**service_body, "categoryId": category["id"]}, admin)
 renamed_category = expect("PATCH", f"/service-categories/{category['id']}", {"name": f"Диагностика {SUFFIX}", "description": "Обновлено"}, admin)
 assert next(s for s in expect("GET", "/services") if s["id"] == service["id"])["categoryName"] == renamed_category["name"]
 email = f"client-{SUFFIX}@example.com"
+expect("POST", "/auth/register", {"name": "Тест Клиент", "email": email, "phone": "+79991234567", "password": "Иван"}, status=422)
 expect("POST", "/auth/register", {"name": "Тест Клиент", "email": email, "phone": "+79991234567", "password": "testpass123"}, status=201)
 client = expect("POST", "/auth/login", {"email": email, "password": "testpass123"})["accessToken"]
 expect("POST", "/service-categories", {"name": "Запрещено"}, client, 403)
@@ -62,7 +67,7 @@ assert vehicle["brand"] == "Toyota" and vehicle["model"] == "Camry" and vehicle[
 assert vehicle["photoVersion"] is None
 photo_path = f"/vehicles/{vehicle['id']}/photo"
 expect("GET", photo_path, token=client, status=404)
-car_photo = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCuoAAAAASUVORK5CYII=")
+car_photo = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==")
 photo_boundary = "autoservice-photo-" + SUFFIX
 photo_content_type = f"multipart/form-data; boundary={photo_boundary}"
 
@@ -80,6 +85,7 @@ expect("GET", photo_path, token=admin, status=403)
 expect("POST", photo_path, photo_form(car_photo), other_client, 404, photo_content_type)
 expect("DELETE", photo_path, token=other_client, status=404)
 expect("POST", photo_path, photo_form(b"%PDF-1.4"), client, 422, photo_content_type)
+expect("POST", photo_path, photo_form(car_photo[:33]), client, 422, photo_content_type)
 assert next(v for v in expect("GET", "/vehicles", token=client) if v["id"] == vehicle["id"])["photoVersion"] == photo_vehicle["photoVersion"]
 replacement = expect("POST", photo_path, photo_form(car_photo), client, content_type=photo_content_type)
 assert replacement["photoVersion"] != photo_vehicle["photoVersion"]
@@ -96,12 +102,20 @@ booking = {"vehicleId": vehicle["id"], "serviceId": service["id"], "bayId": slot
 appointment = expect("POST", "/appointments", booking, client, 201)
 expect("POST", "/appointments", booking, client, 409)
 assert any(a["id"] == appointment["id"] for a in expect("GET", "/appointments", token=client))
+reschedule_path = f"/appointments/{appointment['id']}/availability?date={date}"
+expect("GET", reschedule_path, status=401)
+expect("GET", reschedule_path, token=other_client, status=404)
+expect("PATCH", f"/services/{service['id']}", {**service_body, "durationMinutes": 540, "isAvailable": False}, admin)
+assert slot in expect("GET", reschedule_path, token=client)["slots"]
+expect("PATCH", f"/services/{service['id']}", service_body, admin)
 
 mechanic_email = f"mechanic-{SUFFIX}@example.com"
 mechanic_user = expect("POST", "/staff", {"name": "Тест Механик", "email": mechanic_email, "phone": "+79991234568", "password": "testpass123", "role": "mechanic"}, admin, 201)
 mechanic = expect("POST", "/auth/login", {"email": mechanic_email, "password": "testpass123"})["accessToken"]
 order = expect("POST", "/orders", {"appointmentId": appointment["id"]}, admin, 201)
 assert order["actualTotal"] == 2500 and len(order["works"]) == 1, order
+linked_appointment = next(a for a in expect("GET", "/appointments", token=client) if a["id"] == appointment["id"])
+assert linked_appointment["orderId"] == order["id"] and linked_appointment["orderStatus"] == "created"
 expect("POST", "/orders", {"appointmentId": appointment["id"]}, admin, 409)
 order = expect("POST", f"/orders/{order['id']}/works", {"name": "Дополнительная работа", "quantity": 2, "unitPrice": 500}, admin, 201)
 order = expect("POST", f"/orders/{order['id']}/parts", {"name": "Фильтр", "quantity": 1, "unitPrice": 800}, admin, 201)
@@ -155,4 +169,10 @@ cancel_order = expect("POST", "/orders", {"appointmentId": cancel_appointment["i
 expect("POST", f"/appointments/{cancel_appointment['id']}/cancel", token=client)
 assert expect("GET", f"/orders/{cancel_order['id']}", token=admin)["status"] == "cancelled"
 
-print("smoke passed: auth, roles, service categories, vehicle names/photos, concurrent booking, cancellation, orders, pricing, S3 attachments, transitions")
+cancel_by_staff = expect("POST", "/appointments", cancel_booking, client, 201)
+staff_order = expect("POST", "/orders", {"appointmentId": cancel_by_staff["id"]}, admin, 201)
+expect("PATCH", f"/orders/{staff_order['id']}/status", {"status": "cancelled"}, admin)
+assert next(a for a in expect("GET", "/appointments", token=client) if a["id"] == cancel_by_staff["id"])["status"] == "cancelled"
+assert free_slot in expect("GET", f"/availability?date={later_date}&serviceId={service['id']}")["slots"]
+
+print("smoke passed: auth, Unicode passwords, roles, service categories, vehicle names/photos, concurrent booking, reschedule availability, cancellation, orders, pricing, S3 attachments, transitions")

@@ -77,11 +77,19 @@ func TestAttachmentValidation(t *testing.T) {
 
 func TestAccountPasswordByteLimit(t *testing.T) {
 	input := accountInput{Name: "Иван", Email: "ivan@example.com", Phone: "+7 999 123 45 67", Password: "12345678"}
-	if !validAccount(input) {
-		t.Fatal("valid account rejected")
-	}
-	input.Password = strings.Repeat("я", 37)
-	if validAccount(input) {
-		t.Fatal("password exceeding bcrypt's 72-byte limit accepted")
+	for _, tc := range []struct {
+		password string
+		valid    bool
+	}{
+		{"12345678", true}, {"1234567", false}, {"Иван", false},
+		{strings.Repeat("я", 7), false}, {strings.Repeat("я", 8), true},
+		{strings.Repeat("я", 36), true}, {strings.Repeat("я", 37), false},
+		{strings.Repeat("🚗", 7), false}, {strings.Repeat("🚗", 8), true},
+		{strings.Repeat("🚗", 18), true}, {strings.Repeat("🚗", 19), false},
+	} {
+		input.Password = tc.password
+		if got := validAccount(input); got != tc.valid {
+			t.Errorf("password %q: got %v want %v", tc.password, got, tc.valid)
+		}
 	}
 }

@@ -210,8 +210,7 @@ func (s *Server) deleteAttachment(c *gin.Context) {
 		return
 	}
 	var key string
-	err := s.DB.QueryRow(c.Request.Context(), `DELETE FROM order_attachments a WHERE a.id=$1 AND a.order_id=$2
-		AND EXISTS(SELECT 1 FROM orders o WHERE o.id=$2 AND o.status IN ('created','in_progress')) RETURNING a.object_key`, attachmentID, orderID).Scan(&key)
+	err := s.DB.QueryRow(c.Request.Context(), `DELETE FROM order_attachments a WHERE a.id=$1 AND a.order_id=$2 RETURNING a.object_key`, attachmentID, orderID).Scan(&key)
 	if err == pgx.ErrNoRows {
 		fail(c, 404, "not_found", "Attachment not found or order locked")
 		return

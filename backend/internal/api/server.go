@@ -69,6 +69,14 @@ func (s *Server) Router() *gin.Engine {
 	secured.DELETE("/orders/:id/attachments/:attachmentId", s.deleteAttachment)
 	secured.GET("/staff", s.staff)
 	secured.POST("/staff", s.createStaff)
+	secured.PATCH("/staff/:id", s.updateStaff)
+	secured.GET("/inventory", s.inventory)
+	secured.POST("/inventory", s.createInventoryPart)
+	secured.POST("/inventory/:id/movements", s.adjustInventory)
+	secured.GET("/inventory/:id/movements", s.inventoryMovements)
+	secured.GET("/reports", s.reports)
+	secured.GET("/notifications", s.notifications)
+	secured.PATCH("/notifications/:id/read", s.readNotification)
 	secured.GET("/admin/services", s.allServices)
 	secured.POST("/services", s.createService)
 	secured.POST("/service-categories", s.createServiceCategory)
@@ -78,12 +86,18 @@ func (s *Server) Router() *gin.Engine {
 }
 
 func (s *Server) cors(c *gin.Context) {
-	if s.AllowedOrigin != "" && c.Request.Header.Get("Origin") == s.AllowedOrigin {
-		c.Header("Access-Control-Allow-Origin", s.AllowedOrigin)
+	origin := c.Request.Header.Get("Origin")
+	c.Header("Vary", "Origin")
+	for _, allowed := range strings.Split(s.AllowedOrigin, ",") {
+		if origin == "" || origin != strings.TrimSpace(allowed) {
+			continue
+		}
+		c.Header("Access-Control-Allow-Origin", origin)
 		c.Header("Vary", "Origin")
 		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 		c.Header("Access-Control-Expose-Headers", "X-Page-Limit, X-Page-Offset, X-Has-More, X-Next-Offset")
+		break
 	}
 	if c.Request.Method == http.MethodOptions {
 		c.AbortWithStatus(204)
@@ -118,7 +132,7 @@ func (s *Server) authenticate(c *gin.Context) {
 		return
 	}
 	var role string
-	err = s.DB.QueryRow(c.Request.Context(), "SELECT role FROM users WHERE id=$1", userID).Scan(&role)
+	err = s.DB.QueryRow(c.Request.Context(), "SELECT role FROM users WHERE id=$1 AND is_active", userID).Scan(&role)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(c, 401, "unauthorized", "User no longer exists")
 		c.Abort()
@@ -160,6 +174,10 @@ func badJSON(c *gin.Context, err error) { fail(c, 400, "invalid_request", err.Er
 func dbFail(c *gin.Context, err error) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
+		if pgErr.Code == "P0001" && pgErr.ConstraintName == "insufficient_stock" {
+			fail(c, 409, "insufficient_stock", "Not enough parts in stock")
+			return
+		}
 		if pgErr.Code == "23505" || pgErr.Code == "23P01" {
 			fail(c, 409, "conflict", "Resource conflicts with existing data")
 			return

@@ -1,6 +1,6 @@
 import { apiRequest } from './client';
 
-export type Role = 'client' | 'master' | 'mechanic' | 'admin';
+export type Role = 'client' | 'master' | 'mechanic' | 'admin' | 'manager';
 
 export type ProfileInput = {
   name: string;
@@ -8,7 +8,7 @@ export type ProfileInput = {
   phone: string;
 };
 
-export type User = ProfileInput & { id: number; role: Role };
+export type User = ProfileInput & { id: number; role: Role; isActive?: boolean };
 export type Credentials = { email: string; password: string };
 export type RegistrationInput = ProfileInput & { password: string };
 

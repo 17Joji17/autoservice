@@ -32,6 +32,8 @@ func TestVehiclePhotoValidation(t *testing.T) {
 	}{
 		{"jpeg", jpegData.Bytes(), "image/jpeg", true},
 		{"png", pngData.Bytes(), "image/png", true},
+		{"truncated png with valid dimensions", pngData.Bytes()[:33], "", false},
+		{"truncated jpeg with valid dimensions", jpegData.Bytes()[:len(jpegData.Bytes())-16], "", false},
 		{"pdf is not a car photo", []byte("%PDF-1.4"), "", false},
 		{"empty", nil, "", false},
 		{"oversized", make([]byte, maxVehiclePhotoSize+1), "", false},

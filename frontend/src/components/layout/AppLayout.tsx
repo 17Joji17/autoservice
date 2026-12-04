@@ -1,3 +1,4 @@
+import NotificationNotice from '../../features/client/NotificationNotice';
 import { Link, Outlet, useLocation } from 'react-router';
 import { roleInfo, useAuth } from '../../context/AuthContext';
 import Avatar from '../ui/Avatar';
@@ -8,7 +9,17 @@ export default function AppLayout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const workspace = Boolean(
-    user && ['/client', '/master', '/mechanic', '/admin', '/profile'].includes(pathname),
+    user &&
+    [
+      '/client',
+      '/master',
+      '/mechanic',
+      '/admin',
+      '/profile',
+      '/inventory',
+      '/reports',
+      '/notifications',
+    ].includes(pathname),
   );
   const layoutClass = workspace ? 'app-workspace' : 'app-public';
   return (
@@ -30,6 +41,7 @@ export default function AppLayout() {
           </div>
         )}
         <main id="main-content" className="main-content" tabIndex={-1}>
+          {workspace && user?.role === 'client' && <NotificationNotice />}
           <Outlet />
         </main>
         <Footer />

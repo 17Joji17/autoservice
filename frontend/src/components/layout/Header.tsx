@@ -7,6 +7,7 @@ import type { IconName } from '../ui/Icon';
 
 type NavItem = { to: string; label: string; icon: IconName; section?: string };
 const client: NavItem[] = [
+  { to: '/notifications', label: 'Уведомления', icon: 'file' },
   { to: '/client', label: 'Обзор', icon: 'grid', section: 'overview' },
   { to: '/client?section=vehicles', label: 'Автомобили', icon: 'car', section: 'vehicles' },
   {
@@ -22,8 +23,11 @@ const client: NavItem[] = [
 const reception: NavItem[] = [
   { to: '/master', label: 'Записи клиентов', icon: 'calendar', section: 'appointments' },
   { to: '/master?section=orders', label: 'Заказы', icon: 'file', section: 'orders' },
+  { to: '/inventory', label: 'Склад', icon: 'tool' },
 ];
 const admin: NavItem[] = [
+  { to: '/inventory', label: 'Склад', icon: 'tool' },
+  { to: '/reports', label: 'Статистика', icon: 'grid' },
   { to: '/admin', label: 'Услуги', icon: 'tool', section: 'services' },
   { to: '/admin?section=staff', label: 'Сотрудники', icon: 'user', section: 'staff' },
   { to: '/master', label: 'Приёмка', icon: 'calendar' },
@@ -41,15 +45,20 @@ export default function Header({ workspace }: { workspace: boolean }) {
   let items: NavItem[] = [{ to: '/', label: 'Главная', icon: 'home' }];
   if (user && workspace) {
     const roleItems =
-      user.role === 'client'
-        ? client
-        : user.role === 'mechanic'
-          ? [{ to: '/mechanic', label: 'Мои работы', icon: 'tool' } as const]
-          : user.role === 'master'
-            ? reception
-            : location.pathname === '/master'
-              ? [...reception, { to: '/admin', label: 'Администрирование', icon: 'grid' } as const]
-              : admin;
+      user.role === 'manager'
+        ? [{ to: '/reports', label: 'Статистика', icon: 'grid' } as const]
+        : user.role === 'client'
+          ? client
+          : user.role === 'mechanic'
+            ? [{ to: '/mechanic', label: 'Мои работы', icon: 'tool' } as const]
+            : user.role === 'master'
+              ? reception
+              : location.pathname === '/master'
+                ? [
+                    ...reception,
+                    { to: '/admin', label: 'Администрирование', icon: 'grid' } as const,
+                  ]
+                : admin;
     const profile =
       user.role === 'client' ? [] : [{ to: '/profile', label: 'Профиль', icon: 'user' } as const];
     items = [...roleItems, ...profile, ...items];

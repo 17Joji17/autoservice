@@ -1,5 +1,5 @@
 import { bookingApi } from '../../api/booking';
-import type { AppointmentStatus, BookingSlot, Slot } from '../../api/booking';
+import type { AppointmentStatus, Booking, BookingSlot, Slot } from '../../api/booking';
 import { ApiError, apiErrorMessage } from '../../api/client';
 import type { useAuth } from '../../context/AuthContext';
 
@@ -22,6 +22,24 @@ export const bookingStatusLabels: Record<AppointmentStatus, string> = {
 
 export function slotKey({ time, bayId }: Slot) {
   return `${time}/${bayId}`;
+}
+
+export function canCancelAppointment(appointment: Pick<Booking, 'status' | 'orderStatus'>) {
+  return (
+    appointment.status !== 'cancelled' &&
+    (appointment.orderStatus === null || appointment.orderStatus === 'created')
+  );
+}
+
+export function canManageAppointment(
+  appointment: Pick<Booking, 'status' | 'startsAt' | 'orderStatus'>,
+  now = Date.now(),
+) {
+  return (
+    appointment.status !== 'cancelled' &&
+    Date.parse(appointment.startsAt) > now &&
+    (appointment.orderStatus === null || appointment.orderStatus === 'created')
+  );
 }
 
 export function assertAvailableSlot(slot: Slot, slots: Slot[]) {

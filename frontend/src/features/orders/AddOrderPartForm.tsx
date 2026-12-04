@@ -1,3 +1,4 @@
+import StockPartPicker from './StockPartPicker';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -42,6 +43,8 @@ function AddOrderPartForm({ onSave, onCancel, disabled }: AddOrderPartFormProps)
 
   return (
     <Card>
+      <StockPartPicker onSave={onSave} disabled={disabled || isSubmitting} />
+      <p>Или добавьте деталь, приобретённую вне склада:</p>
       <form className="vehicle-form" onSubmit={handleSubmit(onSubmit)} noValidate>
         <h3>Добавление запчасти</h3>
 

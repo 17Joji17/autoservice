@@ -47,7 +47,7 @@ export default function ReceptionOrderCard({
   onAssign,
 }: ReceptionOrderCardProps) {
   const [adding, setAdding] = useState<'work' | 'part' | null>(null);
-  const canEditItems = order.status === 'created';
+  const canEditItems = order.status === 'created' || order.status === 'in_progress';
   const canComplete = canChangeServerOrderStatus(order, 'completed');
 
   async function saveLine(kind: 'work' | 'part', line: OrderLineInput) {

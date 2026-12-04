@@ -36,11 +36,11 @@ services:
         condition: service_started
     environment:
       DATABASE_URL: postgres://autoservice:autoservice@postgres:5432/autoservice?sslmode=disable
-      JWT_SECRET: local-development-secret-change-before-deploying
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploying}
       GIN_MODE: release
       BOOTSTRAP_ADMIN_EMAIL: admin@autoservice.local
-      BOOTSTRAP_ADMIN_PASSWORD: admin12345
-      CORS_ORIGIN: http://localhost:5173
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-admin12345}
+      CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
       S3_ENDPOINT: http://minio:9000
       S3_REGION: us-east-1
       S3_BUCKET: autoservice
@@ -49,6 +49,22 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
 
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      APP_HOST: ${APP_HOST:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
 volumes:
   postgres_data:
   minio_data:
+  caddy_data:
+  caddy_config:

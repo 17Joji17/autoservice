@@ -1,4 +1,4 @@
-const baseUrl = (
+export const baseUrl = (
   import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:8080/api/v1'
 ).replace(/\/+$/, '');
 
@@ -89,6 +89,15 @@ export async function apiRequest<T>(
 
 export function apiErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+  if (error.code === 'insufficient_stock')
+    return 'Недостаточно запчастей на складе или превышен лимит остатка.';
+  if (error.code === 'duplicate_sku') return 'Запчасть с таким артикулом уже существует.';
+  if (error.code === 'active_assignments')
+    return 'Сначала переназначьте незавершённые работы другому механику.';
+  if (error.code === 'self_change_denied')
+    return 'Нельзя отключить свою учётную запись или изменить собственную роль администратора.';
+  if (error.code === 'last_admin')
+    return 'В системе должен остаться хотя бы один активный администратор.';
   if (error.code === 'invalid_credentials') return 'Неверная электронная почта или пароль.';
   if (error.status === 409) return 'Эта электронная почта уже используется.';
   if (error.status === 401) return 'Сеанс завершён. Войдите снова.';

@@ -10,6 +10,8 @@ import { roleInfo, useAuth } from '../../context/AuthContext';
 import { useApiList } from '../../hooks/useApiList';
 import { usePendingAction } from '../../hooks/usePendingAction';
 import StaffForm from './StaffForm';
+import EditStaffForm from './EditStaffForm';
+import type { StaffMember } from '../../api/staff';
 
 function staffErrorMessage(error: unknown) {
   if (error instanceof ApiError && error.status === 422) {
@@ -27,6 +29,7 @@ export default function StaffSection() {
   const staff = useApiList(loadStaff, staffErrorMessage);
   const action = usePendingAction();
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<StaffMember>();
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
 
   function saveStaff(data: StaffInput) {
@@ -62,6 +65,18 @@ export default function StaffSection() {
       </div>
 
       <ApiListStatus {...staff} disabled={action.pending} />
+      {editing && (
+        <EditStaffForm
+          key={editing.id}
+          member={editing}
+          onCancel={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            staff.retry();
+            setFeedback({ message: 'Сотрудник обновлён.' });
+          }}
+        />
+      )}
       {formOpen && (
         <StaffForm
           disabled={action.pending || staff.loading || Boolean(staff.error)}
@@ -85,7 +100,10 @@ export default function StaffSection() {
             <p>Сотрудники пока не добавлены.</p>
           </Card>
         ) : (
-          <Table label="Сотрудники" headers={['Имя', 'Роль', 'Email', 'Телефон']}>
+          <Table
+            label="Сотрудники"
+            headers={['Имя', 'Роль', 'Email', 'Телефон', 'Доступ', 'Действия']}
+          >
             {staff.items.map((member) => (
               <tr role="row" key={member.id}>
                 <TableCell label="Имя">
@@ -94,6 +112,20 @@ export default function StaffSection() {
                 <TableCell label="Роль">{roleInfo[member.role].label}</TableCell>
                 <TableCell label="Email">{member.email}</TableCell>
                 <TableCell label="Телефон">{member.phone}</TableCell>
+                <TableCell label="Доступ">
+                  {member.isActive === false ? 'Заблокирован' : 'Активен'}
+                </TableCell>
+                <TableCell label="Действия">
+                  <Button
+                    disabled={action.pending}
+                    onClick={() => {
+                      setEditing(member);
+                      setFormOpen(false);
+                    }}
+                  >
+                    Редактировать
+                  </Button>
+                </TableCell>
               </tr>
             ))}
           </Table>

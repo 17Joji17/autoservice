@@ -30,6 +30,10 @@ func validVehiclePhoto(data []byte) (string, bool) {
 	if err != nil || config.Width <= 0 || config.Height <= 0 || config.Width > 12000 || config.Height > 12000 || int64(config.Width)*int64(config.Height) > 40000000 {
 		return "", false
 	}
+	// Check dimensions before allocating pixels, then reject truncated/corrupt data.
+	if _, decodedKind, err := image.Decode(bytes.NewReader(data)); err != nil || decodedKind != kind {
+		return "", false
+	}
 	switch kind {
 	case "jpeg":
 		return "image/jpeg", true

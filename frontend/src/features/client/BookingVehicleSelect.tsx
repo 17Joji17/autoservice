@@ -24,13 +24,22 @@ export default function BookingVehicleSelect({
       disabled={disabled}
       aria-describedby={error ? feedbackId : undefined}
     >
-      <legend>Автомобиль</legend>
+      <legend>
+        Автомобиль <span aria-hidden="true">*</span>
+      </legend>
       <div className="client-grid">
         {vehicles.map((vehicle) => (
           <label key={vehicle.id} className="ui-card vehicle-card booking-vehicle-option">
             <span className="vehicle-card-details">
               <strong className="vehicle-card-name">
-                <input type="radio" value={vehicle.id} {...field} aria-invalid={Boolean(error)} />
+                <input
+                  type="radio"
+                  required
+                  aria-required="true"
+                  value={vehicle.id}
+                  {...field}
+                  aria-invalid={Boolean(error)}
+                />
                 <span>
                   {vehicle.brand} {vehicle.model}
                 </span>

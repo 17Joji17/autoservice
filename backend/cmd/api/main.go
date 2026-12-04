@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"autoservice/backend/internal/api"
+	"autoservice/backend/internal/core"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -58,8 +59,8 @@ func main() {
 	}
 	if email := strings.TrimSpace(os.Getenv("BOOTSTRAP_ADMIN_EMAIL")); email != "" {
 		password := required("BOOTSTRAP_ADMIN_PASSWORD")
-		if len(password) < 8 || len([]byte(password)) > 72 {
-			log.Fatal("BOOTSTRAP_ADMIN_PASSWORD must be 8 to 72 bytes")
+		if !core.ValidPassword(password) {
+			log.Fatal("BOOTSTRAP_ADMIN_PASSWORD must contain at least 8 Unicode characters and at most 72 UTF-8 bytes")
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 		if err != nil {

@@ -30,6 +30,8 @@ type appointmentRecord struct {
 	Status             string    `json:"status"`
 	StartsAt           time.Time `json:"startsAt"`
 	EndsAt             time.Time `json:"endsAt"`
+	OrderID            *int64    `json:"orderId"`
+	OrderStatus        *string   `json:"orderStatus"`
 }
 type bookingInput struct {
 	VehicleID          int64  `json:"vehicleId"`
@@ -226,9 +228,10 @@ func (s *Server) createAppointment(c *gin.Context) {
 func (s *Server) appointmentByID(c *gin.Context, id int64, statusCode int) {
 	var a appointmentRecord
 	err := s.DB.QueryRow(c.Request.Context(), `SELECT a.id,a.client_id,u.name,u.email,u.phone,a.vehicle_id,v.brand||' '||v.model,v.license_plate,
-		a.service_id,a.service_name,a.service_bay_id,a.starts_at,a.ends_at,a.problem_description,a.status
-		FROM appointments a JOIN users u ON u.id=a.client_id JOIN vehicles v ON v.id=a.vehicle_id WHERE a.id=$1`, id).
-		Scan(&a.ID, &a.ClientID, &a.ClientName, &a.ClientEmail, &a.ClientPhone, &a.VehicleID, &a.VehicleName, &a.LicensePlate, &a.ServiceID, &a.ServiceName, &a.BayID, &a.StartsAt, &a.EndsAt, &a.ProblemDescription, &a.Status)
+		a.service_id,a.service_name,a.service_bay_id,a.starts_at,a.ends_at,a.problem_description,a.status,o.id,o.status
+		FROM appointments a JOIN users u ON u.id=a.client_id JOIN vehicles v ON v.id=a.vehicle_id
+		LEFT JOIN orders o ON o.appointment_id=a.id WHERE a.id=$1`, id).
+		Scan(&a.ID, &a.ClientID, &a.ClientName, &a.ClientEmail, &a.ClientPhone, &a.VehicleID, &a.VehicleName, &a.LicensePlate, &a.ServiceID, &a.ServiceName, &a.BayID, &a.StartsAt, &a.EndsAt, &a.ProblemDescription, &a.Status, &a.OrderID, &a.OrderStatus)
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -248,6 +251,18 @@ func (s *Server) appointments(c *gin.Context) {
 	}
 	status := c.Query("status")
 	date := c.Query("date")
+	search := strings.TrimSpace(c.Query("q"))
+	mechanic := c.Query("mechanicId")
+	if mechanic != "" && mechanic != "unassigned" {
+		value, err := strconv.ParseInt(mechanic, 10, 64)
+		if err != nil || value <= 0 {
+			fail(c, 400, "invalid_mechanic", "Invalid mechanicId")
+			return
+		}
+	}
+	if role(c) == "client" {
+		mechanic = ""
+	}
 	if status != "" && status != "created" && status != "confirmed" && status != "cancelled" {
 		fail(c, 400, "invalid_status", "Invalid status")
 		return
@@ -259,15 +274,19 @@ func (s *Server) appointments(c *gin.Context) {
 		}
 	}
 	rows, err := s.DB.Query(c.Request.Context(), `SELECT a.id,a.client_id,u.name,u.email,u.phone,a.vehicle_id,v.brand||' '||v.model,v.license_plate,
-		a.service_id,a.service_name,a.service_bay_id,a.starts_at,a.ends_at,a.problem_description,a.status
+		a.service_id,a.service_name,a.service_bay_id,a.starts_at,a.ends_at,a.problem_description,a.status,o.id,o.status
 		FROM appointments a JOIN users u ON u.id=a.client_id JOIN vehicles v ON v.id=a.vehicle_id
+		LEFT JOIN orders o ON o.appointment_id=a.id
 		WHERE ($1::bigint=0 OR a.client_id=$1) AND ($2='' OR a.status=$2) AND ($3='' OR (a.starts_at AT TIME ZONE 'Europe/Moscow')::date=NULLIF($3,'')::date)
+		AND ($6='' OR u.name ILIKE '%'||$6||'%' OR u.email ILIKE '%'||$6||'%' OR u.phone ILIKE '%'||$6||'%' OR v.brand||' '||v.model ILIKE '%'||$6||'%' OR v.license_plate ILIKE '%'||$6||'%')
+		AND ($7='' OR ($7='unassigned' AND NOT EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id IS NOT NULL))
+		OR EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id::text=$7))
 		ORDER BY a.starts_at DESC,a.id DESC LIMIT $4 OFFSET $5`, func() int64 {
 		if role(c) == "client" {
 			return userID(c)
 		}
 		return 0
-	}(), status, date, page.Limit+1, page.Offset)
+	}(), status, date, page.Limit+1, page.Offset, search, mechanic)
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -276,7 +295,7 @@ func (s *Server) appointments(c *gin.Context) {
 	items := []appointmentRecord{}
 	for rows.Next() {
 		var a appointmentRecord
-		if err := rows.Scan(&a.ID, &a.ClientID, &a.ClientName, &a.ClientEmail, &a.ClientPhone, &a.VehicleID, &a.VehicleName, &a.LicensePlate, &a.ServiceID, &a.ServiceName, &a.BayID, &a.StartsAt, &a.EndsAt, &a.ProblemDescription, &a.Status); err != nil {
+		if err := rows.Scan(&a.ID, &a.ClientID, &a.ClientName, &a.ClientEmail, &a.ClientPhone, &a.VehicleID, &a.VehicleName, &a.LicensePlate, &a.ServiceID, &a.ServiceName, &a.BayID, &a.StartsAt, &a.EndsAt, &a.ProblemDescription, &a.Status, &a.OrderID, &a.OrderStatus); err != nil {
 			dbFail(c, err)
 			return
 		}
@@ -369,47 +388,8 @@ func (s *Server) cancelAppointment(c *gin.Context) {
 	if !ok {
 		return
 	}
-	tx, err := s.DB.Begin(c.Request.Context())
-	if err != nil {
-		dbFail(c, err)
-		return
-	}
-	defer tx.Rollback(c.Request.Context())
-	var starts time.Time
-	var status string
-	err = tx.QueryRow(c.Request.Context(), "SELECT starts_at,status FROM appointments WHERE id=$1 AND client_id=$2 FOR UPDATE", id, userID(c)).Scan(&starts, &status)
-	if err == pgx.ErrNoRows {
-		fail(c, 404, "not_found", "Appointment not found")
-		return
-	}
-	if err != nil {
-		dbFail(c, err)
-		return
-	}
-	if status == "cancelled" || !starts.After(time.Now()) {
-		fail(c, 409, "not_cancellable", "Appointment cannot be cancelled")
-		return
-	}
-	var orderStatus string
-	err = tx.QueryRow(c.Request.Context(), "SELECT status FROM orders WHERE appointment_id=$1 FOR UPDATE", id).Scan(&orderStatus)
-	if err != nil && err != pgx.ErrNoRows {
-		dbFail(c, err)
-		return
-	}
-	if err == nil && orderStatus != "created" {
-		fail(c, 409, "not_cancellable", "Order already started")
-		return
-	}
-	if _, err = tx.Exec(c.Request.Context(), "UPDATE appointments SET status='cancelled' WHERE id=$1", id); err != nil {
-		dbFail(c, err)
-		return
-	}
-	if _, err = tx.Exec(c.Request.Context(), "UPDATE orders SET status='cancelled',updated_at=now() WHERE appointment_id=$1", id); err != nil {
-		dbFail(c, err)
-		return
-	}
-	if err = tx.Commit(c.Request.Context()); err != nil {
-		dbFail(c, err)
+	if err := s.operations().CancelBooking(c.Request.Context(), id, userID(c)); err != nil {
+		operationError(c, err)
 		return
 	}
 	s.appointmentByID(c, id, 200)

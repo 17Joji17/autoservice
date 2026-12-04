@@ -21,10 +21,11 @@ type workRecord struct {
 	IsBaseService bool       `json:"isBaseService"`
 }
 type partRecord struct {
-	ID        int64      `json:"id"`
-	Name      string     `json:"name"`
-	Quantity  int        `json:"quantity"`
-	UnitPrice core.Money `json:"unitPrice"`
+	ID              int64      `json:"id"`
+	Name            string     `json:"name"`
+	Quantity        int        `json:"quantity"`
+	UnitPrice       core.Money `json:"unitPrice"`
+	InventoryPartID *int64     `json:"inventoryPartId,omitempty"`
 }
 type attachmentRecord struct {
 	ID         int64     `json:"id"`
@@ -131,8 +132,12 @@ func (s *Server) orders(c *gin.Context) {
 	}
 	if c.Query("mechanicId") != "" {
 		var err error
-		mechanicID, err = strconv.ParseInt(c.Query("mechanicId"), 10, 64)
-		if err != nil || mechanicID <= 0 {
+		if c.Query("mechanicId") == "unassigned" {
+			mechanicID = -1
+		} else {
+			mechanicID, err = strconv.ParseInt(c.Query("mechanicId"), 10, 64)
+		}
+		if err != nil || mechanicID == 0 || mechanicID < -1 || (mechanicID == -1 && c.Query("mechanicId") != "unassigned") {
 			fail(c, 400, "invalid_mechanic", "Invalid mechanicId")
 			return
 		}
@@ -143,8 +148,8 @@ func (s *Server) orders(c *gin.Context) {
 	rows, err := s.DB.Query(c.Request.Context(), orderSelect+`
 		WHERE ($1='master' OR $1='admin' OR ($1='client' AND a.client_id=$2) OR ($1='mechanic' AND EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id=$2)))
 		AND ($3='' OR o.status=$3) AND ($4='' OR (a.starts_at AT TIME ZONE 'Europe/Moscow')::date=NULLIF($4,'')::date)
-		AND ($5='' OR cast(o.id as text) ILIKE '%'||$5||'%' OR u.name ILIKE '%'||$5||'%' OR u.email ILIKE '%'||$5||'%' OR u.phone ILIKE '%'||$5||'%' OR v.license_plate ILIKE '%'||$5||'%' OR v.brand ILIKE '%'||$5||'%' OR v.model ILIKE '%'||$5||'%')
-		AND ($6::bigint=0 OR EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id=$6))
+		AND ($5='' OR cast(o.id as text) ILIKE '%'||$5||'%' OR u.name ILIKE '%'||$5||'%' OR u.email ILIKE '%'||$5||'%' OR u.phone ILIKE '%'||$5||'%' OR v.license_plate ILIKE '%'||$5||'%' OR v.brand||' '||v.model ILIKE '%'||$5||'%' OR v.brand ILIKE '%'||$5||'%' OR v.model ILIKE '%'||$5||'%')
+		AND ($6::bigint=0 OR ($6=-1 AND NOT EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id IS NOT NULL)) OR EXISTS(SELECT 1 FROM order_jobs j WHERE j.order_id=o.id AND j.mechanic_id=$6))
 		ORDER BY o.created_at DESC,o.id DESC LIMIT $7 OFFSET $8`, role(c), userID(c), status, date, search, mechanicID, page.Limit+1, page.Offset)
 	if err != nil {
 		dbFail(c, err)
@@ -242,9 +247,10 @@ func (s *Server) createOrder(c *gin.Context) {
 }
 
 type lineInput struct {
-	Name      string     `json:"name"`
-	Quantity  int        `json:"quantity"`
-	UnitPrice core.Money `json:"unitPrice"`
+	Name            string     `json:"name"`
+	Quantity        int        `json:"quantity"`
+	UnitPrice       core.Money `json:"unitPrice"`
+	InventoryPartID *int64     `json:"inventoryPartId,omitempty"`
 }
 
 func validLine(in lineInput) bool {
@@ -266,7 +272,7 @@ func (s *Server) addLine(c *gin.Context, work bool) {
 		badJSON(c, err)
 		return
 	}
-	if !validLine(in) {
+	if (in.InventoryPartID == nil && !validLine(in)) || (in.InventoryPartID != nil && (work || *in.InventoryPartID <= 0 || in.Quantity < 1 || in.Quantity > 1000)) {
 		fail(c, 422, "validation_error", "Invalid line item")
 		return
 	}
@@ -290,12 +296,16 @@ func (s *Server) addLine(c *gin.Context, work bool) {
 		dbFail(c, err)
 		return
 	}
-	if status != "created" {
-		fail(c, 409, "order_locked", "Items can be added only to a created order")
+	if status != "created" && status != "in_progress" {
+		fail(c, 409, "order_locked", "Order is closed")
 		return
 	}
 	var lineID int64
-	err = tx.QueryRow(c.Request.Context(), "INSERT INTO "+table+"(order_id,name,quantity,unit_price_cents) VALUES($1,$2,$3,$4) RETURNING id", id, strings.TrimSpace(in.Name), in.Quantity, in.UnitPrice.Cents()).Scan(&lineID)
+	if in.InventoryPartID != nil {
+		err = tx.QueryRow(c.Request.Context(), "INSERT INTO order_parts(order_id,name,quantity,unit_price_cents,inventory_part_id) VALUES($1,'stock',$2,1,$3) RETURNING id", id, in.Quantity, *in.InventoryPartID).Scan(&lineID)
+	} else {
+		err = tx.QueryRow(c.Request.Context(), "INSERT INTO "+table+"(order_id,name,quantity,unit_price_cents) VALUES($1,$2,$3,$4) RETURNING id", id, strings.TrimSpace(in.Name), in.Quantity, in.UnitPrice.Cents()).Scan(&lineID)
+	}
 	if err != nil {
 		dbFail(c, err)
 		return
@@ -333,7 +343,7 @@ func (s *Server) assignWork(c *gin.Context) {
 	}
 	if in.MechanicID != nil {
 		var found bool
-		err := s.DB.QueryRow(c.Request.Context(), "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role='mechanic')", *in.MechanicID).Scan(&found)
+		err := s.DB.QueryRow(c.Request.Context(), "SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND role='mechanic' AND is_active)", *in.MechanicID).Scan(&found)
 		if err != nil {
 			dbFail(c, err)
 			return
@@ -362,6 +372,18 @@ func (s *Server) assignWork(c *gin.Context) {
 	if status != "created" && status != "in_progress" {
 		fail(c, 409, "work_locked", "Work cannot be assigned")
 		return
+	}
+	if in.MechanicID != nil {
+		var activeID int64
+		err = tx.QueryRow(c.Request.Context(), "SELECT id FROM users WHERE id=$1 AND role='mechanic' AND is_active FOR SHARE", *in.MechanicID).Scan(&activeID)
+		if err == pgx.ErrNoRows {
+			fail(c, 422, "invalid_mechanic", "Active mechanic required")
+			return
+		}
+		if err != nil {
+			dbFail(c, err)
+			return
+		}
 	}
 	command, err := tx.Exec(c.Request.Context(), `UPDATE order_jobs SET mechanic_id=$3 WHERE id=$2 AND order_id=$1 AND status='pending'`, id, workID, in.MechanicID)
 	if err != nil {
@@ -517,6 +539,12 @@ func (s *Server) orderStatus(c *gin.Context) {
 			fail(c, 409, "conflict", "Order changed concurrently")
 		}
 		return
+	}
+	if in.Status == "cancelled" {
+		if _, err = tx.Exec(c.Request.Context(), "UPDATE appointments SET status='cancelled' WHERE id=$1", appointmentID); err != nil {
+			dbFail(c, err)
+			return
+		}
 	}
 	if err = tx.Commit(c.Request.Context()); err != nil {
 		dbFail(c, err)

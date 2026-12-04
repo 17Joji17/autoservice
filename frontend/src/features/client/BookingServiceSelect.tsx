@@ -26,7 +26,9 @@ export default function BookingServiceSelect({
       disabled={disabled}
       aria-describedby={error ? errorId : undefined}
     >
-      <legend>Услуга</legend>
+      <legend>
+        Услуга <span aria-hidden="true">*</span>
+      </legend>
       {groups.length === 0 && <p>Сейчас нет услуг, доступных для записи.</p>}
       <div className="booking-service-groups">
         {groups.map((group) => {
@@ -39,6 +41,8 @@ export default function BookingServiceSelect({
                   <label key={service.id} className="booking-option booking-service-option">
                     <input
                       type="radio"
+                      required
+                      aria-required="true"
                       value={service.id}
                       {...field}
                       aria-invalid={Boolean(error)}

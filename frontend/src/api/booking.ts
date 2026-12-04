@@ -1,6 +1,7 @@
 import { fetchPage } from './pagination';
 import type { Service, Vehicle } from '../features/client/types';
 import { apiRequest } from './client';
+import type { OrderStatus } from './orders';
 
 export type VehicleInput = Omit<Vehicle, 'id' | 'photoVersion'>;
 export type CatalogService = Service & {
@@ -29,6 +30,8 @@ export type Booking = BookingInput & {
   status: AppointmentStatus;
   startsAt: string;
   endsAt: string;
+  orderId: number | null;
+  orderStatus: OrderStatus | null;
 };
 
 type Availability = { date: string; serviceId: number; slots: Slot[] };
@@ -71,7 +74,7 @@ export const bookingApi = {
     token: string,
     signal: AbortSignal,
     offset: number,
-    filters: { status?: AppointmentStatus; date?: string } = {},
+    filters: { status?: AppointmentStatus; date?: string; q?: string; mechanicId?: string } = {},
   ) => fetchPage<Booking>('/appointments', token, signal, offset, filters),
   confirmAppointment: (token: string, id: number) =>
     apiRequest<Booking>(`/appointments/${id}/status`, {

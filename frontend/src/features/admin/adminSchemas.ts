@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { registerSchema } from '../auth/registerSchema';
 
-export const staffRoles = ['master', 'mechanic', 'admin'] as const;
+export const staffRoles = ['master', 'mechanic', 'admin', 'manager'] as const;
 
 export const staffSchema = registerSchema.safeExtend({
   role: z.enum(staffRoles),

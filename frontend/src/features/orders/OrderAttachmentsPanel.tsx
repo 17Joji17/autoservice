@@ -53,7 +53,7 @@ export default function OrderAttachmentsPanel({
         orderId={order.id}
         attachments={attachments}
         disabled={busy}
-        onDelete={isEditable ? onDelete : undefined}
+        onDelete={onDelete}
       />
       {canAttach && (
         <div className="order-attachments-upload">
@@ -72,7 +72,9 @@ export default function OrderAttachmentsPanel({
         </div>
       )}
       {!isEditable && (
-        <p className="order-attachments-muted">Изменение вложений доступно в открытом заказе.</p>
+        <p className="order-attachments-muted">
+          Загрузка новых файлов доступна в открытом заказе. Ошибочные файлы можно удалить.
+        </p>
       )}
       {isEditable && !canAttach && (
         <p className="order-attachments-muted">Достигнут лимит вложений.</p>

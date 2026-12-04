@@ -1,25 +1,28 @@
 openapi: 3.0.3
-info:
-  title: Автосервис АСА API
-  version: 1.0.0
-  description: REST API для клиентов и сотрудников автосервиса. Даты и время слотов трактуются в Europe/Moscow. На любом защищённом маршруте сбой БД при проверке токена возвращает 503 database_unavailable; отсутствие пользователя или недействительный токен возвращает 401.
+info: {title: Автосервис АСА API, version: 1.1.0, description: REST API для клиентов и сотрудников автосервиса. Даты и время
+    слотов трактуются в Europe/Moscow. На любом защищённом маршруте сбой БД при проверке токена возвращает 503 database_unavailable;
+    отсутствие пользователя или недействительный токен возвращает 401.}
 servers:
-  - url: http://localhost:8080/api/v1
+- {url: 'https://localhost/api/v1'}
+- {url: 'http://localhost:8080/api/v1'}
 tags:
-  - name: Auth
-  - name: Catalog
-  - name: Booking
-  - name: Orders
-  - name: Staff
+- {name: Auth}
+- {name: Catalog}
+- {name: Booking}
+- {name: Orders}
+- {name: Staff}
 paths:
   /auth/register:
     post:
       tags: [Auth]
       summary: Регистрация клиента
-      requestBody:
-        $ref: '#/components/requestBodies/Account'
+      requestBody: {$ref: '#/components/requestBodies/Account'}
       responses:
-        '201': {description: Клиент создан, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '201':
+          description: Клиент создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Invalid'}
   /auth/login:
@@ -45,19 +48,27 @@ paths:
                 type: object
                 properties:
                   accessToken: {type: string}
-                  tokenType: {type: string, enum: [Bearer]}
+                  tokenType:
+                    type: string
+                    enum: [Bearer]
                   user: {$ref: '#/components/schemas/User'}
         '401': {$ref: '#/components/responses/Unauthorized'}
   /me:
     get:
       tags: [Auth]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Текущий пользователь
       responses:
-        '200': {description: Профиль, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '200':
+          description: Профиль
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
     patch:
       tags: [Auth]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Обновить имя, email и телефон
       requestBody:
         required: true
@@ -71,52 +82,80 @@ paths:
                 email: {type: string, format: email}
                 phone: {type: string}
       responses:
-        '200': {description: Профиль обновлён, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '200':
+          description: Профиль обновлён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
   /vehicles:
     get:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Автомобили текущего клиента
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Vehicle'}}}}}
+        '200':
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Vehicle'}
     post:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Добавить автомобиль
       requestBody: {$ref: '#/components/requestBodies/Vehicle'}
       responses:
-        '201': {description: Автомобиль создан, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '201':
+          description: Автомобиль создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vehicle'}
   /vehicles/{id}:
     patch:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Изменить свой автомобиль
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/Vehicle'}
       responses:
-        '200': {description: Автомобиль обновлён, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '200':
+          description: Автомобиль обновлён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vehicle'}
         '404': {$ref: '#/components/responses/NotFound'}
   /vehicles/{id}/photo:
-    parameters: [{$ref: '#/components/parameters/id'}]
+    parameters:
+    - {$ref: '#/components/parameters/id'}
     get:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Фото своего автомобиля (клиент)
       responses:
         '200':
           description: Закрытое фото автомобиля
           content:
-            image/jpeg: {schema: {type: string, format: binary}}
-            image/png: {schema: {type: string, format: binary}}
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {description: Хранилище фото недоступно}
     post:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Добавить или заменить фото своего автомобиля (клиент)
-      description: JPEG или PNG до 5 МиБ и 40 мегапикселей, не более 12000 пикселей по каждой стороне. Фото необязательно. При ошибке загрузки предыдущее фото сохраняется.
+      description: JPEG или PNG до 5 МиБ и 40 мегапикселей, не более 12000 пикселей по каждой стороне. Фото необязательно.
+        При ошибке загрузки предыдущее фото сохраняется.
       requestBody:
         required: true
         content:
@@ -127,7 +166,11 @@ paths:
               properties:
                 file: {type: string, format: binary}
       responses:
-        '200': {description: Фото сохранено, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '200':
+          description: Фото сохранено
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vehicle'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -135,10 +178,15 @@ paths:
         '503': {description: Хранилище фото недоступно}
     delete:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Убрать фото своего автомобиля (клиент)
       responses:
-        '200': {description: Фото убрано, content: {application/json: {schema: {$ref: '#/components/schemas/Vehicle'}}}}
+        '200':
+          description: Фото убрано
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vehicle'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -148,26 +196,43 @@ paths:
       tags: [Catalog]
       summary: Разделы каталога услуг
       responses:
-        '200': {description: Все разделы, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ServiceCategory'}}}}}
+        '200':
+          description: Все разделы
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ServiceCategory'}
     post:
       tags: [Catalog]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Создать раздел услуг (администратор)
       requestBody: {$ref: '#/components/requestBodies/ServiceCategory'}
       responses:
-        '201': {description: Раздел создан, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceCategory'}}}}
+        '201':
+          description: Раздел создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceCategory'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Invalid'}
   /service-categories/{id}:
     patch:
       tags: [Catalog]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Изменить название и описание раздела (администратор)
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/ServiceCategory'}
       responses:
-        '200': {description: Раздел обновлён, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceCategory'}}}}
+        '200':
+          description: Раздел обновлён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceCategory'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
@@ -177,38 +242,69 @@ paths:
       tags: [Catalog]
       summary: Доступные услуги
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Service'}}}}}
+        '200':
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Service'}
     post:
       tags: [Catalog]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Создать услугу (администратор)
       requestBody: {$ref: '#/components/requestBodies/Service'}
       responses:
-        '201': {description: Услуга создана, content: {application/json: {schema: {$ref: '#/components/schemas/Service'}}}}
+        '201':
+          description: Услуга создана
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
   /admin/services:
     get:
       tags: [Catalog]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Все услуги, включая недоступные (мастер или администратор)
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Service'}}}}}
+        '200':
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Service'}
   /services/{id}:
     patch:
       tags: [Catalog]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Изменить услугу (администратор)
-      description: name, description, price и durationMinutes передаются целиком. Отсутствие categoryId сохраняет текущий раздел, явный null снимает его, положительный ID меняет раздел.
-      parameters: [{$ref: '#/components/parameters/id'}]
+      description: name, description, price и durationMinutes передаются целиком. Отсутствие categoryId сохраняет текущий
+        раздел, явный null снимает его, положительный ID меняет раздел.
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/Service'}
       responses:
-        '200': {description: Услуга обновлена, content: {application/json: {schema: {$ref: '#/components/schemas/Service'}}}}
+        '200':
+          description: Услуга обновлена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Service'}
   /availability:
     get:
       tags: [Booking]
       summary: Свободные слоты по услуге и дате
       parameters:
-        - {name: date, in: query, required: true, schema: {type: string, format: date}}
-        - {name: serviceId, in: query, required: true, schema: {type: integer, format: int64}}
+      - name: date
+        in: query
+        required: true
+        schema: {type: string, format: date}
+      - name: serviceId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
       responses:
         '200':
           description: Слоты по постам обслуживания
@@ -219,18 +315,36 @@ paths:
                 properties:
                   date: {type: string, format: date}
                   serviceId: {type: integer, format: int64}
-                  slots: {type: array, items: {$ref: '#/components/schemas/Slot'}}
+                  slots:
+                    type: array
+                    items: {$ref: '#/components/schemas/Slot'}
   /appointments:
     get:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Свои записи (клиент) или все записи (мастер, администратор)
-      description: Постраничный массив; по умолчанию limit=200 и offset=0. Сортировка startsAt DESC, id DESC. Продолжение указано в заголовках X-Has-More и X-Next-Offset.
+      description: Постраничный массив; по умолчанию limit=200 и offset=0. Сортировка startsAt DESC, id DESC. Продолжение
+        указано в заголовках X-Has-More и X-Next-Offset.
       parameters:
-        - {name: status, in: query, schema: {type: string, enum: [created, confirmed, cancelled]}}
-        - {name: date, in: query, schema: {type: string, format: date}}
-        - {$ref: '#/components/parameters/pageLimit'}
-        - {$ref: '#/components/parameters/pageOffset'}
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [created, confirmed, cancelled]
+      - name: date
+        in: query
+        schema: {type: string, format: date}
+      - {$ref: '#/components/parameters/pageLimit'}
+      - {$ref: '#/components/parameters/pageOffset'}
+      - name: mechanicId
+        in: query
+        schema: {type: string}
+        description: Положительный ID механика либо unassigned; только для сотрудников
+      - name: q
+        in: query
+        schema: {type: string}
+        description: Поиск по клиенту или автомобилю
       responses:
         '200':
           description: Страница записей; пустая страница возвращает массив []. Общего количества нет.
@@ -239,28 +353,47 @@ paths:
             X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
             X-Has-More: {$ref: '#/components/headers/HasMore'}
             X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
-          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}}}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Appointment'}
         '400': {description: Неверный фильтр или invalid_pagination}
         '503': {$ref: '#/components/responses/DatabaseUnavailable'}
     post:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Создать запись (клиент)
       requestBody: {$ref: '#/components/requestBodies/Booking'}
       responses:
-        '201': {description: Запись создана, content: {application/json: {schema: {$ref: '#/components/schemas/Appointment'}}}}
+        '201':
+          description: Запись создана
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
         '409': {$ref: '#/components/responses/Conflict'}
   /appointments/{id}/availability:
     get:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Свободные слоты для переноса своей записи (клиент)
-      description: Использует сохранённую длительность записи и исключает её собственный интервал из занятых. Работает после изменения длительности или отключения услуги в каталоге. Условия переноса и пересечения проверяются повторно при POST reschedule.
+      description: Использует сохранённую длительность записи и исключает её собственный интервал из занятых. Работает после
+        изменения длительности или отключения услуги в каталоге. Условия переноса и пересечения проверяются повторно при POST
+        reschedule.
       parameters:
-        - {$ref: '#/components/parameters/id'}
-        - {name: date, in: query, required: true, schema: {type: string, format: date}}
+      - {$ref: '#/components/parameters/id'}
+      - name: date
+        in: query
+        required: true
+        schema: {type: string, format: date}
       responses:
-        '200': {description: Доступные пары времени и поста, content: {application/json: {schema: {$ref: '#/components/schemas/Availability'}}}}
+        '200':
+          description: Доступные пары времени и поста
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
         '400': {description: Неверная дата или ID}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -270,9 +403,11 @@ paths:
   /appointments/{id}/reschedule:
     post:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Перенести свою запись
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody:
         required: true
         content:
@@ -285,39 +420,68 @@ paths:
                 time: {type: string, example: '09:00'}
                 bayId: {type: integer, format: int64}
       responses:
-        '200': {description: Запись перенесена, content: {application/json: {schema: {$ref: '#/components/schemas/Appointment'}}}}
+        '200':
+          description: Запись перенесена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
         '409': {$ref: '#/components/responses/Conflict'}
   /appointments/{id}/cancel:
     post:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Отменить свою запись и ещё не начатый заказ
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       responses:
-        '200': {description: Запись отменена, content: {application/json: {schema: {$ref: '#/components/schemas/Appointment'}}}}
+        '200':
+          description: Запись отменена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
         '409': {$ref: '#/components/responses/Conflict'}
   /appointments/{id}/status:
     patch:
       tags: [Booking]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Подтвердить запись (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/Status'}
       responses:
-        '200': {description: Запись подтверждена, content: {application/json: {schema: {$ref: '#/components/schemas/Appointment'}}}}
+        '200':
+          description: Запись подтверждена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Appointment'}
   /orders:
     get:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Заказы с учётом роли и фильтров
-      description: Постраничный массив; по умолчанию limit=100 и offset=0. Сортировка createdAt DESC, id DESC. Каждый заказ включает позиции, вложения и суммы.
+      description: Постраничный массив; по умолчанию limit=100 и offset=0. Сортировка createdAt DESC, id DESC. Каждый заказ
+        включает позиции, вложения и суммы.
       parameters:
-        - {name: status, in: query, schema: {type: string, enum: [created, in_progress, completed, cancelled]}}
-        - {name: date, in: query, schema: {type: string, format: date}}
-        - {name: q, in: query, schema: {type: string}}
-        - {name: mechanicId, in: query, schema: {type: integer, format: int64}}
-        - {$ref: '#/components/parameters/pageLimit'}
-        - {$ref: '#/components/parameters/pageOffset'}
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [created, in_progress, completed, cancelled]
+      - name: date
+        in: query
+        schema: {type: string, format: date}
+      - name: q
+        in: query
+        schema: {type: string}
+      - {$ref: '#/components/parameters/pageLimit'}
+      - {$ref: '#/components/parameters/pageOffset'}
+      - name: mechanicId
+        in: query
+        schema: {type: string}
+        description: Положительный ID механика либо unassigned; только для сотрудников
       responses:
         '200':
           description: Страница заказов; пустая страница возвращает массив []. Общего количества нет.
@@ -326,12 +490,17 @@ paths:
             X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
             X-Has-More: {$ref: '#/components/headers/HasMore'}
             X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
-          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Order'}}}}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Order'}
         '400': {description: Неверный фильтр или invalid_pagination}
         '503': {$ref: '#/components/responses/DatabaseUnavailable'}
     post:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Создать заказ из записи (мастер или администратор)
       requestBody:
         required: true
@@ -343,41 +512,66 @@ paths:
               properties:
                 appointmentId: {type: integer, format: int64}
       responses:
-        '201': {description: Заказ создан, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '201':
+          description: Заказ создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
         '409': {$ref: '#/components/responses/Conflict'}
   /orders/{id}:
     get:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Заказ с позициями, стоимостью и вложениями
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       responses:
-        '200': {description: Заказ, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '200':
+          description: Заказ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /orders/{id}/works:
     post:
       tags: [Orders]
-      security: [{bearerAuth: []}]
-      summary: Добавить работу до начала заказа (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}]
+      security:
+      - bearerAuth: []
+      summary: Добавить работу в открытый заказ (created/in_progress) (мастер или администратор)
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/Line'}
       responses:
-        '201': {description: Работа добавлена, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '201':
+          description: Работа добавлена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
   /orders/{id}/parts:
     post:
       tags: [Orders]
-      security: [{bearerAuth: []}]
-      summary: Добавить запчасть до начала заказа (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}]
-      requestBody: {$ref: '#/components/requestBodies/Line'}
+      security:
+      - bearerAuth: []
+      summary: Добавить запчасть в открытый заказ (created/in_progress) (мастер или администратор)
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      requestBody: {$ref: '#/components/requestBodies/PartLine'}
       responses:
-        '201': {description: Запчасть добавлена, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '201':
+          description: Запчасть добавлена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
   /orders/{id}/works/{workId}/assignee:
     patch:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Назначить или снять механика (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}, {$ref: '#/components/parameters/workId'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {$ref: '#/components/parameters/workId'}
       requestBody:
         required: true
         content:
@@ -387,32 +581,52 @@ paths:
               properties:
                 mechanicId: {type: integer, format: int64, nullable: true}
       responses:
-        '200': {description: Назначение изменено, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '200':
+          description: Назначение изменено
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
   /orders/{id}/works/{workId}/status:
     patch:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Изменить статус своей назначенной работы (механик)
-      parameters: [{$ref: '#/components/parameters/id'}, {$ref: '#/components/parameters/workId'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {$ref: '#/components/parameters/workId'}
       requestBody: {$ref: '#/components/requestBodies/Status'}
       responses:
-        '200': {description: Статус работы изменён, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '200':
+          description: Статус работы изменён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
   /orders/{id}/status:
     patch:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Изменить статус заказа (мастер или администратор); завершение только после всех работ
-      parameters: [{$ref: '#/components/parameters/id'}]
+      description: Переход в cancelled также отменяет связанную запись в одной транзакции и освобождает её интервал на посту.
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody: {$ref: '#/components/requestBodies/Status'}
       responses:
-        '200': {description: Статус изменён, content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}}
+        '200':
+          description: Статус изменён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
         '409': {$ref: '#/components/responses/Conflict'}
   /orders/{id}/attachments:
     post:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Прикрепить файл (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
       requestBody:
         required: true
         content:
@@ -423,47 +637,281 @@ paths:
               properties:
                 file: {type: string, format: binary}
       responses:
-        '201': {description: Файл сохранён, content: {application/json: {schema: {$ref: '#/components/schemas/Attachment'}}}}
+        '201':
+          description: Файл сохранён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Attachment'}
   /orders/{id}/attachments/{attachmentId}:
     get:
       tags: [Orders]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Скачать вложение своего заказа или назначенного заказа
-      parameters: [{$ref: '#/components/parameters/id'}, {$ref: '#/components/parameters/attachmentId'}]
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {$ref: '#/components/parameters/attachmentId'}
       responses:
-        '200': {description: Файл, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '200':
+          description: Файл
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
     delete:
       tags: [Orders]
-      security: [{bearerAuth: []}]
-      summary: Удалить вложение до завершения заказа (мастер или администратор)
-      parameters: [{$ref: '#/components/parameters/id'}, {$ref: '#/components/parameters/attachmentId'}]
+      security:
+      - bearerAuth: []
+      summary: Удалить ошибочное вложение в любом статусе заказа (master/admin)
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {$ref: '#/components/parameters/attachmentId'}
       responses:
         '204': {description: Удалено}
   /staff:
     get:
       tags: [Staff]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Сотрудники (мастер или администратор)
       parameters:
-        - {name: role, in: query, schema: {type: string, enum: [mechanic, master, admin]}}
+      - name: role
+        in: query
+        schema:
+          type: string
+          enum: [mechanic, master, admin]
       responses:
-        '200': {description: Список, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/User'}}}}}
+        '200':
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/User'}
     post:
       tags: [Staff]
-      security: [{bearerAuth: []}]
+      security:
+      - bearerAuth: []
       summary: Создать сотрудника (администратор)
       requestBody: {$ref: '#/components/requestBodies/Account'}
       responses:
-        '201': {description: Сотрудник создан, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '201':
+          description: Сотрудник создан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+  /staff/{id}:
+    patch:
+      summary: Обновить данные, роль и доступ сотрудника (admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaffUpdate'}
+  /inventory:
+    get:
+      summary: Склад запчастей (master/admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StockPart'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    post:
+      summary: Создать складскую позицию (master/admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StockPart'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StockPartInput'}
+  /inventory/{id}/movements:
+    get:
+      summary: Журнал движений запчасти (master/admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StockMovement'}
+          headers:
+            X-Page-Limit: {$ref: '#/components/headers/PageLimit'}
+            X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
+            X-Has-More: {$ref: '#/components/headers/HasMore'}
+            X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {$ref: '#/components/parameters/pageLimit'}
+      - {$ref: '#/components/parameters/pageOffset'}
+    post:
+      summary: Приход или ручное списание (master/admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StockPart'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - {$ref: '#/components/parameters/id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity, note]
+              properties:
+                quantity:
+                  type: integer
+                  minimum: -1000000
+                  maximum: 1000000
+                  not:
+                    enum: [0]
+                note: {type: string, minLength: 2, maxLength: 500}
+  /reports:
+    get:
+      summary: Статистика за период включительно, по Москве (manager/admin)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date}
+  /notifications:
+    get:
+      summary: Уведомления текущего клиента
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Notification'}
+          headers:
+            X-Page-Limit: {$ref: '#/components/headers/PageLimit'}
+            X-Page-Offset: {$ref: '#/components/headers/PageOffset'}
+            X-Has-More: {$ref: '#/components/headers/HasMore'}
+            X-Next-Offset: {$ref: '#/components/headers/NextOffset'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - {$ref: '#/components/parameters/pageLimit'}
+      - {$ref: '#/components/parameters/pageOffset'}
+  /notifications/{id}/read:
+    patch:
+      summary: Отметить своё уведомление прочитанным
+      security:
+      - bearerAuth: []
+      responses:
+        '204': {description: Успешно}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+      parameters:
+      - {$ref: '#/components/parameters/id'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   parameters:
-    pageLimit: {name: limit, in: query, description: Размер страницы; 200 по умолчанию для записей и 100 для заказов, schema: {type: integer, minimum: 1, maximum: 200}}
-    pageOffset: {name: offset, in: query, schema: {type: integer, format: int64, minimum: 0, maximum: 2147483647, default: 0}}
-    id: {name: id, in: path, required: true, schema: {type: integer, format: int64}}
-    workId: {name: workId, in: path, required: true, schema: {type: integer, format: int64}}
-    attachmentId: {name: attachmentId, in: path, required: true, schema: {type: integer, format: int64}}
+    pageLimit:
+      name: limit
+      in: query
+      description: Размер страницы; 200 по умолчанию для записей и 100 для заказов
+      schema: {type: integer, minimum: 1, maximum: 200}
+    pageOffset:
+      name: offset
+      in: query
+      schema: {type: integer, format: int64, minimum: 0, maximum: 2147483647, default: 0}
+    id:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    workId:
+      name: workId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
+    attachmentId:
+      name: attachmentId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
   requestBodies:
     Account:
       required: true
@@ -476,8 +924,12 @@ components:
               name: {type: string, minLength: 2, maxLength: 100}
               email: {type: string, format: email}
               phone: {type: string}
-              password: {type: string, minLength: 8, maxLength: 72, description: Минимум 8 кодовых точек Unicode и максимум 72 байта UTF-8 из-за bcrypt. Не обрезается и не очищается от пробелов.}
-              role: {type: string, enum: [master, mechanic, admin], description: Только при создании сотрудника}
+              password: {type: string, minLength: 8, maxLength: 72, description: Минимум 8 кодовых точек Unicode и максимум
+                  72 байта UTF-8 из-за bcrypt. Не обрезается и не очищается от пробелов.}
+              role:
+                type: string
+                enum: [master, mechanic, admin, manager]
+                description: Только при создании сотрудника
     Vehicle:
       required: true
       content:
@@ -513,7 +965,8 @@ components:
               price: {$ref: '#/components/schemas/Money'}
               durationMinutes: {type: integer, minimum: 1, maximum: 540}
               isAvailable: {type: boolean}
-              categoryId: {type: integer, format: int64, nullable: true, minimum: 1, description: 'При POST отсутствие или null означает без раздела; при PATCH отсутствие сохраняет раздел, null снимает его.'}
+              categoryId: {type: integer, format: int64, nullable: true, minimum: 1, description: 'При POST отсутствие или
+                  null означает без раздела; при PATCH отсутствие сохраняет раздел, null снимает его.'}
     Booking:
       required: true
       content:
@@ -548,18 +1001,71 @@ components:
             required: [status]
             properties:
               status: {type: string}
+    PartLine:
+      required: true
+      content:
+        application/json:
+          schema:
+            oneOf:
+            - type: object
+              required: [inventoryPartId, quantity]
+              properties:
+                inventoryPartId: {type: integer, format: int64, minimum: 1}
+                quantity: {type: integer, minimum: 1, maximum: 1000}
+            - type: object
+              required: [name, quantity, unitPrice]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 150}
+                quantity: {type: integer, minimum: 1, maximum: 1000}
+                unitPrice: {$ref: '#/components/schemas/Money'}
+                inventoryPartId:
+                  type: integer
+                  nullable: true
+                  enum: [null]
   headers:
-    PageLimit: {description: Применённый размер страницы, schema: {type: integer, minimum: 1, maximum: 200}}
-    PageOffset: {description: Применённое смещение, schema: {type: integer, minimum: 0}}
-    HasMore: {description: Есть ли следующая страница, schema: {type: boolean}}
-    NextOffset: {description: Смещение продолжения; отсутствует на последней странице, schema: {type: integer, minimum: 1}}
+    PageLimit:
+      description: Применённый размер страницы
+      schema: {type: integer, minimum: 1, maximum: 200}
+    PageOffset:
+      description: Применённое смещение
+      schema: {type: integer, minimum: 0}
+    HasMore:
+      description: Есть ли следующая страница
+      schema: {type: boolean}
+    NextOffset:
+      description: Смещение продолжения; отсутствует на последней странице
+      schema: {type: integer, minimum: 1}
   responses:
-    DatabaseUnavailable: {description: Сбой БД при проверке токена; code database_unavailable. Сеанс следует сохранить и повторить запрос позже., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Unauthorized: {description: Необходим действительный JWT, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Forbidden: {description: Недостаточно прав, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    NotFound: {description: Не найдено, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Conflict: {description: Конфликт данных или состояния, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Invalid: {description: Ошибка проверки данных, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    DatabaseUnavailable:
+      description: Сбой БД при проверке токена; code database_unavailable. Сеанс следует сохранить и повторить запрос позже.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: Необходим действительный JWT
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Не найдено
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: Конфликт данных или состояния
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Invalid:
+      description: Ошибка проверки данных
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
   schemas:
     Availability:
       type: object
@@ -567,7 +1073,9 @@ components:
       properties:
         date: {type: string, format: date}
         serviceId: {type: integer, format: int64}
-        slots: {type: array, items: {$ref: '#/components/schemas/Slot'}}
+        slots:
+          type: array
+          items: {$ref: '#/components/schemas/Slot'}
     Money: {type: number, multipleOf: 0.01, minimum: 0, description: Рубли с точностью до копейки}
     Error:
       type: object
@@ -584,7 +1092,10 @@ components:
         name: {type: string}
         email: {type: string, format: email}
         phone: {type: string}
-        role: {type: string, enum: [client, master, mechanic, admin]}
+        role:
+          type: string
+          enum: [client, master, mechanic, admin, manager]
+        isActive: {type: boolean}
     Vehicle:
       type: object
       properties:
@@ -593,7 +1104,8 @@ components:
         model: {type: string}
         year: {type: integer}
         licensePlate: {type: string}
-        photoVersion: {type: string, nullable: true, description: 'Версия фото; null означает отсутствие фото. Сам файл получается через защищённый GET /vehicles/{id}/photo.'}
+        photoVersion: {type: string, nullable: true, description: 'Версия фото; null означает отсутствие фото. Сам файл получается
+            через защищённый GET /vehicles/{id}/photo.'}
     Service:
       type: object
       properties:
@@ -618,6 +1130,8 @@ components:
         bayId: {type: integer, format: int64}
     Appointment:
       type: object
+      description: Связь с заказом возвращается независимо от пагинации списка заказов. orderId и orderStatus равны null до
+        создания заказа.
       properties:
         id: {type: integer, format: int64}
         clientId: {type: integer, format: int64}
@@ -635,7 +1149,14 @@ components:
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
         problemDescription: {type: string}
-        status: {type: string, enum: [created, confirmed, cancelled]}
+        status:
+          type: string
+          enum: [created, confirmed, cancelled]
+        orderId: {type: integer, format: int64, nullable: true}
+        orderStatus:
+          type: string
+          enum: [created, in_progress, completed, cancelled]
+          nullable: true
     Work:
       type: object
       properties:
@@ -644,7 +1165,9 @@ components:
         quantity: {type: integer}
         unitPrice: {$ref: '#/components/schemas/Money'}
         mechanicId: {type: integer, format: int64, nullable: true}
-        status: {type: string, enum: [pending, in_progress, completed]}
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
         isBaseService: {type: boolean}
     Part:
       type: object
@@ -653,12 +1176,16 @@ components:
         name: {type: string}
         quantity: {type: integer}
         unitPrice: {$ref: '#/components/schemas/Money'}
+        inventoryPartId: {type: integer, format: int64, nullable: true, description: 'Отсутствует для деталей, приобретённых
+            вне склада'}
     Attachment:
       type: object
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
-        mimeType: {type: string, enum: [image/jpeg, image/png, application/pdf]}
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, application/pdf]
         size: {type: integer, format: int64, maximum: 10485760}
         uploadedAt: {type: string, format: date-time}
     Order:
@@ -676,12 +1203,90 @@ components:
         serviceName: {type: string}
         problemDescription: {type: string}
         appointmentAt: {type: string, format: date-time}
-        status: {type: string, enum: [created, in_progress, completed, cancelled]}
+        status:
+          type: string
+          enum: [created, in_progress, completed, cancelled]
         createdAt: {type: string, format: date-time}
-        works: {type: array, items: {$ref: '#/components/schemas/Work'}}
-        parts: {type: array, items: {$ref: '#/components/schemas/Part'}}
-        attachments: {type: array, items: {$ref: '#/components/schemas/Attachment'}}
+        works:
+          type: array
+          items: {$ref: '#/components/schemas/Work'}
+        parts:
+          type: array
+          items: {$ref: '#/components/schemas/Part'}
+        attachments:
+          type: array
+          items: {$ref: '#/components/schemas/Attachment'}
         worksTotal: {$ref: '#/components/schemas/Money'}
         partsTotal: {$ref: '#/components/schemas/Money'}
         preliminaryTotal: {$ref: '#/components/schemas/Money'}
         actualTotal: {$ref: '#/components/schemas/Money'}
+    StaffUpdate:
+      type: object
+      required: [name, email, phone, role, isActive]
+      properties:
+        name: {type: string}
+        email: {type: string, format: email}
+        phone: {type: string}
+        role:
+          type: string
+          enum: [master, mechanic, admin, manager]
+        isActive: {type: boolean}
+    StockPartInput:
+      type: object
+      required: [name, sku, quantity, unitPrice]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 150}
+        sku: {type: string, minLength: 1, maxLength: 80}
+        quantity: {type: integer, minimum: 0, maximum: 1000000000}
+        unitPrice: {$ref: '#/components/schemas/Money'}
+    StockPart:
+      type: object
+      required: [id, name, sku, quantity, unitPrice]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, minLength: 2, maxLength: 150}
+        sku: {type: string, minLength: 1, maxLength: 80}
+        quantity: {type: integer, minimum: 0}
+        unitPrice: {$ref: '#/components/schemas/Money'}
+    StockMovement:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        quantity: {type: integer}
+        note: {type: string}
+        orderId: {type: integer, format: int64, nullable: true}
+        createdAt: {type: string, format: date-time}
+    Notification:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        appointmentId: {type: integer, format: int64}
+        orderId: {type: integer, format: int64, nullable: true}
+        message: {type: string}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: string, format: date-time, nullable: true}
+    Report:
+      type: object
+      properties:
+        appointments: {type: integer, format: int64}
+        orders: {type: integer, format: int64}
+        completedOrders: {type: integer, format: int64}
+        revenue: {$ref: '#/components/schemas/Money'}
+        popularServices:
+          type: array
+          items:
+            type: object
+            properties:
+              serviceId: {type: integer, format: int64}
+              name: {type: string}
+              orders: {type: integer, format: int64}
+        employees:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer, format: int64}
+              name: {type: string}
+              pending: {type: integer, format: int64}
+              inProgress: {type: integer, format: int64}
+              completed: {type: integer, format: int64}
