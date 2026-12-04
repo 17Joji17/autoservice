@@ -1,0 +1,27 @@
+.notifications-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.notifications-page > h1,
+.notifications-page > p,
+.notifications-page .notification-card > h2,
+.notifications-page .notification-card > p {
+  margin: 0;
+}
+
+.notification-card {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
