@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: autoservice
+      POSTGRES_USER: autoservice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run init-env.sh}
+    volumes:
+    - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U autoservice -d autoservice
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-09T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Run init-env.sh}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Run init-env.sh}
+    volumes:
+    - minio_data:/data
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://autoservice:${POSTGRES_PASSWORD:?Run init-env.sh}@postgres:5432/autoservice?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?Run init-env.sh}
+      GIN_MODE: release
+      BOOTSTRAP_ADMIN_EMAIL: admin@autoservice.local
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Run init-env.sh}
+      CORS_ORIGIN: https://${APP_HOST:?Run init-env.sh}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: autoservice
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Run init-env.sh}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Run init-env.sh}
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      APP_HOST: ${APP_HOST:?Run init-env.sh}
+    ports:
+    - 80:80
+    - 443:443
+    volumes:
+    - caddy_data:/data
+    - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  postgres_data: null
+  minio_data: null
+  caddy_data: null
+  caddy_config: null

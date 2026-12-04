@@ -1,0 +1,4 @@
+*.tar.gz
+.verify.env
+__pycache__/
+.verify/
